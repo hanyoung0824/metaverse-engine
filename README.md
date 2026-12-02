@@ -1,0 +1,27 @@
+# metaverse-engine
+
+직접 설계하고 Claude Code로 구현해 나가는 웹 메타버스 엔진입니다.
+네트워크는 [realtime-net](https://github.com/hanyoung0824/realtime-net) 위에서 동작합니다.
+
+## 구성 (계획)
+
+```
+engine/    메타버스 엔진. 특정 월드나 아이템을 모르는 공통 기능
+           - 서버 (C++): 공간, 엔티티, 틱 루프, AOI, 이동 동기화, 확장 지점
+           - 클라이언트 (TypeScript): 장면 동기화, 보간과 예측, 입력, 카메라, 아바타
+           - 기본 UI: 채팅창, 이름표, 접속 상태, 로딩, 설정, 모바일 조작
+content/   콘텐츠. engine 위에 월드, 아이템, 규칙, 서비스 화면을 얹은 실제 서비스
+```
+
+`engine/`은 `content/`를 참조하지 않습니다. 경계가 안정되면 `content/`를 별도 저장소로 분리합니다.
+
+## 기술
+
+- 서버: C++, realtime-net (WebSocket, WebTransport 예정)
+- 클라이언트: TypeScript, Vite, 3D 라이브러리 (Babylon.js 또는 three.js, 미정)
+
+## 저작권
+
+Copyright (c) Hanyoung Choo. All rights reserved.
+
+이 저장소의 코드는 포트폴리오 목적으로 공개하며, 사용, 복제, 수정, 배포를 허용하지 않습니다.
