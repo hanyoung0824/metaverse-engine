@@ -21,9 +21,3 @@ content/   콘텐츠. engine 위에 월드, 아이템, 규칙, 서비스 화면�
 
 - 서버: C++, realtime-net (WebSocket, WebTransport 예정)
 - 클라이언트: TypeScript, Vite, 3D 라이브러리 (Babylon.js 또는 three.js, 미정)
-
-## 저작권
-
-Copyright (c) Hanyoung Choo. All rights reserved.
-
-이 저장소의 코드는 포트폴리오 목적으로 공개하며, 사용, 복제, 수정, 배포를 허용하지 않습니다.
