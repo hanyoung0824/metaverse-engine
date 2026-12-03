@@ -1,7 +1,9 @@
 # metaverse-engine
 
-직접 설계하고 Claude Code로 구현해 나가는 웹 메타버스 엔진입니다.
+Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우저에서 바로 접속하고, 저사양 기기에서도 돌아가는 것을 목표로 합니다.
 네트워크는 [realtime-net](https://github.com/hanyoung0824/realtime-net) 위에서 동작합니다.
+
+현재는 구조를 정하는 단계이며, 코드는 realtime-net의 TypeScript 클라이언트가 준비된 뒤 추가합니다.
 
 ## 구성 (계획)
 
