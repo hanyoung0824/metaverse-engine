@@ -1,0 +1,6 @@
+build/
+.vs/
+CMakeUserPresets.json
+logs/
+__pycache__/
+.vscode/

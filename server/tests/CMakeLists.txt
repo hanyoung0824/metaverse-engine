@@ -1,0 +1,6 @@
+add_executable(metaverse_server_tests UserManagerTests.cpp)
+target_link_libraries(metaverse_server_tests PRIVATE metaverse::server)
+if(MSVC)
+	target_compile_options(metaverse_server_tests PRIVATE /utf-8)
+endif()
+add_test(NAME metaverse_server_tests COMMAND metaverse_server_tests)
