@@ -1,7 +1,7 @@
 #pragma once
 
 #include "metaverse/server/User.hpp"
-#include "realtimenet/network/packet/Packet.hpp"
+#include "realtimenet/packet/Packet.hpp"
 #include "realtimenet/server/Session.hpp"
 
 #include <cstddef>

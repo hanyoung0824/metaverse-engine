@@ -1,6 +1,6 @@
 #pragma once
 
-#include "realtimenet/network/packet/Packet.hpp"
+#include "realtimenet/packet/Packet.hpp"
 #include "realtimenet/server/Session.hpp"
 
 #include <memory>
