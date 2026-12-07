@@ -1,0 +1,3 @@
+[submodule "third_party/realtime-net"]
+	path = third_party/realtime-net
+	url = https://github.com/hanyoung0824/realtime-net.git

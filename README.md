@@ -8,6 +8,7 @@ Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우�
 ## 구성 (계획)
 
 ```
+third_party/realtime-net/  네트워크 계층 (git submodule)
 engine/    메타버스 엔진. 특정 월드나 아이템을 모르는 공통 기능
            - 서버 (C++): 공간, 엔티티, 틱 루프, AOI, 이동 동기화, 확장 지점
            - 클라이언트 (TypeScript): 장면 동기화, 보간과 예측, 입력, 카메라, 아바타
@@ -16,6 +17,14 @@ content/   콘텐츠. engine 위에 월드, 아이템, 규칙, 서비스 화면�
 ```
 
 `engine/`은 `content/`를 참조하지 않습니다. 경계가 안정되면 `content/`를 별도 저장소로 분리합니다.
+
+## 받기
+
+realtime-net을 서브모듈로 포함하므로 `--recursive`로 클론합니다.
+
+```
+git clone --recursive https://github.com/hanyoung0824/metaverse-engine.git
+```
 
 ## 기술
 
