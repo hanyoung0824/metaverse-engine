@@ -1,15 +1,27 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.27)
 project(metaverse_engine LANGUAGES CXX)
 
 # 층 구조: realtime-net(연결, 세션) ← server(사용자, 공간, 엔티티) ← 카트리지(게임 콘텐츠)
-# 엔진이 main()을 갖고, 콘텐츠는 카트리지 폴더로 끼움: cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../marmalade-street
-# 카트리지 폴더의 CMakeLists.txt는 라이브러리를 만들고 metaverse_add_server(<서버> CARTRIDGE <라이브러리>)를 부름
-# 카트리지는 metaverse::server, 패킷 정의만 필요한 쪽은 metaverse::protocol을 링크
+# 엔진은 서버 실행 파일 metaverse_server 하나와 공유 라이브러리를 만들고, 콘텐츠는 카트리지 공유 라이브러리로 따로 빌드함
+# 서버는 설정 파일의 "cartridge"를 보고 실행할 때 카트리지를 불러옴
+# 다른 저장소의 카트리지는 함께 빌드할 폴더를 넘김: cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../marmalade-street
+# 카트리지 폴더의 CMakeLists.txt는 metaverse_add_cartridge()를 부름. 패킷 정의만 필요한 쪽은 metaverse::protocol을 링크
+
+# realtime-net 정적 라이브러리를 엔진 공유 라이브러리에 넣으므로 위치 독립 코드로 빌드
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 add_subdirectory(external/realtime-net)
 
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MetaverseServer.cmake)
+# 서버 실행 파일, 엔진 라이브러리, cartridges/ 폴더가 놓이는 곳. 실행 파일 옆에서 카트리지를 찾음
+get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(multi_config)
+	set(METAVERSE_OUTPUT_DIR ${PROJECT_BINARY_DIR}/$<CONFIG>)
+else()
+	set(METAVERSE_OUTPUT_DIR ${PROJECT_BINARY_DIR})
+endif()
 
-option(METAVERSE_ENGINE_BUILD_EXAMPLES "Build the example cartridge server" ${PROJECT_IS_TOP_LEVEL})
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MetaverseCartridge.cmake)
+
+option(METAVERSE_ENGINE_BUILD_EXAMPLES "Build the hello example cartridge, client and loadtest" ${PROJECT_IS_TOP_LEVEL})
 option(METAVERSE_ENGINE_BUILD_TESTS "Build engine unit tests" ${PROJECT_IS_TOP_LEVEL})
 
 if(METAVERSE_ENGINE_BUILD_TESTS)
@@ -23,8 +35,8 @@ if(METAVERSE_ENGINE_BUILD_EXAMPLES)
 	add_subdirectory(examples/hello-cartridge)
 endif()
 
-# 끼울 카트리지 폴더. 상대 경로는 이 저장소 기준. 비우면 카트리지 없이 엔진과 예제만 빌드함
-set(METAVERSE_CARTRIDGE "" CACHE PATH "Cartridge folder to build a server with (e.g. ../marmalade-street)")
+# 함께 빌드할 카트리지 폴더. 상대 경로는 이 저장소 기준. 비우면 엔진과 예제만 빌드함
+set(METAVERSE_CARTRIDGE "" CACHE PATH "Cartridge folder to build along with the engine (e.g. ../marmalade-street)")
 
 if(METAVERSE_CARTRIDGE)
 	cmake_path(ABSOLUTE_PATH METAVERSE_CARTRIDGE BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE

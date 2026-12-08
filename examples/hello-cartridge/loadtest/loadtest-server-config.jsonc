@@ -1,6 +1,7 @@
-// 부하 테스트용 서버 설정: hello_server loadtest-server-config.jsonc
+// 부하 테스트용 서버 설정: metaverse_server cartridges/hello/loadtest-server-config.jsonc
 // 항목 설명은 ../server-config.jsonc 참고. 봇은 TCP로만 붙음
 {
+	"cartridge": "hello",
 	"engine": {
 		"transport": "tcp",
 		"port": 12345,

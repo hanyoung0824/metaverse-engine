@@ -4,7 +4,7 @@ Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우�
 네트워크는 [realtime-net](https://github.com/hanyoung0824/realtime-net) 위에서 동작합니다.
 
 연결과 세션, 재접속은 realtime-net이 맡고, 이 엔진은 그 위에서 사용자, 공간, 엔티티, 동기화를 맡습니다.
-특정 게임을 모르도록 유지합니다. 서버의 `main()`은 엔진이 갖고, 게임 콘텐츠는 카트리지로 끼웁니다.
+특정 게임을 모르도록 유지합니다. 서버 실행 파일 `metaverse_server`는 엔진이 갖고, 게임 콘텐츠는 카트리지(공유 라이브러리)로 만들어 실행할 때 불러옵니다.
 카트리지는 엔진과 나란히 둔 별도 저장소(예: marmalade-street)에 둡니다.
 
 ## 구성
@@ -12,11 +12,11 @@ Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우�
 ```
 external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재접속
 protocol/               엔진 패킷 정의 (C++ 헤더, 타깃 metaverse::protocol)
-server/                 엔진 서버 (C++, 타깃 metaverse::server)
+server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::server, 실행 파일 metaverse_server)
 ├── include/metaverse/server/  공개 헤더
-├── src/                ServerMain.cpp는 실행 파일의 main() (타깃 metaverse::server_main)
+├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
-cmake/                  metaverse_add_server()
+cmake/                  metaverse_add_cartridge()
 examples/hello-cartridge/  가장 작은 카트리지 예제와 콘솔 클라이언트(client/), 부하 테스트(loadtest/)
 database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
 compose.yaml            개발용 PostgreSQL
@@ -31,7 +31,7 @@ client/                 엔진 클라이언트 (TypeScript, 예정)
 
 ## 카트리지 만들기
 
-카트리지는 `metaverse::Cartridge`를 구현하고 `metaverse::createCartridge()`를 정의한 라이브러리입니다.
+카트리지는 `metaverse::Cartridge`를 구현하고 `METAVERSE_CARTRIDGE(클래스)`로 진입점을 둔 공유 라이브러리입니다.
 `examples/hello-cartridge/`가 전체 예제입니다.
 
 ```cpp
@@ -54,14 +54,10 @@ private:
     metaverse::EngineServer *m_engine = nullptr;
 };
 
-std::unique_ptr<metaverse::Cartridge> metaverse::createCartridge()
-{
-    return std::make_unique<DetectiveCartridge>();
-}
+METAVERSE_CARTRIDGE(DetectiveCartridge)
 ```
 
-카트리지는 엔진과 나란히 둔 별도 폴더(저장소)입니다. 엔진을 빌드할 때 그 폴더를 가리키면 서버 실행 파일이 나옵니다.
-다른 카트리지를 끼우려면 경로만 바꿉니다.
+카트리지는 엔진과 나란히 둔 별도 폴더(저장소)입니다. 엔진을 빌드할 때 그 폴더를 넘기면 함께 빌드됩니다.
 
 ```
 ~/projects/metaverse-engine/   이 저장소
@@ -72,18 +68,30 @@ cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../marmalade-street
 cmake --build --preset linux-debug
 ```
 
-카트리지 폴더의 `CMakeLists.txt`는 엔진이 `add_subdirectory()`로 읽습니다. `project()`는 필요 없고, 라이브러리를 만들어 `metaverse_add_server()`를 부르면 됩니다.
+카트리지 폴더의 `CMakeLists.txt`는 엔진이 `add_subdirectory()`로 읽습니다. `project()`는 필요 없고, `metaverse_add_cartridge()`를 부르면 됩니다.
 
 ```cmake
-add_library(marmalade_cartridge STATIC ...)
-target_link_libraries(marmalade_cartridge PUBLIC metaverse::server)
-metaverse_add_server(marmalade_server CARTRIDGE marmalade_cartridge CONFIG server-config.jsonc)
+metaverse_add_cartridge(marmalade_cartridge NAME marmalade-street SOURCES MarmaladeCartridge.cpp CONFIG server-config.jsonc)
 ```
 
-실행 파일은 `build/<preset>/cartridge/` 아래에 생기고, `CONFIG`로 준 설정 파일이 옆에 복사됩니다.
+빌드하면 `build/<preset>/cartridges/<NAME>/`에 `<NAME>.so`(Windows는 `.dll`)와 `CONFIG`로 준 설정 파일이 생깁니다.
 라이브러리 의존성은 엔진의 `vcpkg.json`에 있는 것만 쓸 수 있습니다.
 
-실행: `marmalade_server [config]`. 설정 파일의 `"database": { "url": ... }`로 DB에 접속하며, 환경 변수 `DATABASE_URL`이 있으면 그 값이 우선합니다.
+서버는 설정 파일을 보고 카트리지를 고릅니다. 실행 파일을 다시 빌드하지 않고 설정만 바꿔 다른 카트리지를 띄울 수 있습니다.
+
+```
+build/linux-debug/metaverse_server build/linux-debug/cartridges/marmalade-street/server-config.jsonc
+```
+
+```jsonc
+{
+	// 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 설정 파일 기준 경로 (예: "../my/libfoo.so")
+	"cartridge": "marmalade-street",
+	// 빼면 DB 없이 실행. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
+	"database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
+	"engine": { ... }
+}
+```
 
 - 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨
@@ -98,7 +106,8 @@ m_engine->getDatabase().execute(
 
   job은 DB 스레드에서 트랜잭션 안에서 실행되므로 User 같은 서버 객체를 만지지 않고, 필요한 값은 복사해 넘김
 - 훅: `onUserEntered`, `onUserDisconnected`(재접속 대기), `onUserReconnected`, `onUserLeft`(목록에서 지운 뒤), `onServerStopped`(남은 DB 작업까지 끝난 뒤)
-- 지금은 빌드할 때 카트리지를 고름. 나중에 공유 라이브러리로 실행 중 바꿔 끼울 때도 `createCartridge()`가 진입점이 됨
+- 엔진과 카트리지는 같은 컴파일러, 같은 엔진 버전으로 빌드함. `Cartridge` 인터페이스가 바뀌면 `cartridgeApiVersion`이 올라가고, 예전 카트리지는 불러올 때 거부됨
+- Windows에서 카트리지 DLL을 불러오는 것은 아직 확인하지 않음
 
 예정: 공간, 엔티티, 틱 루프, AOI, 이동 동기화, 클라이언트의 장면 동기화, 보간, 입력, 카메라, 아바타, 기본 UI
 
@@ -121,7 +130,7 @@ docker compose up -d
 
 ## 빌드
 
-CMake(3.25 이상), C++20 컴파일러, vcpkg를 씁니다.
+CMake(3.27 이상), C++20 컴파일러, vcpkg를 씁니다.
 
 ```
 export VCPKG_ROOT=<vcpkg 설치 경로>
@@ -134,21 +143,20 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/meta
 
 ## 예제 실행
 
-빌드하면 각 실행 파일 옆에 설정 파일이 복사되고, 인자를 주지 않으면 그 파일(포트 12345, WebSocket)을 읽습니다.
+hello 카트리지 설정은 포트 12345, WebSocket입니다.
 
 ```
-cd build/linux-debug/examples/hello-cartridge
-./hello_server
-client/hello_client      # 터미널마다 하나씩 띄워 닉네임을 입력하고 말하기
+cd build/linux-debug
+./metaverse_server cartridges/hello/server-config.jsonc
+examples/hello-cartridge/client/hello_client      # 터미널마다 하나씩 띄워 닉네임을 입력하고 말하기
 ```
 
 부하 테스트는 TCP, 수신 제한을 높인 설정으로 서버를 띄운 뒤 봇을 붙입니다.
 
 ```
-./hello_server loadtest/loadtest-server-config.jsonc
-loadtest/hello_loadtest --clients 100 --messages 50
+./metaverse_server cartridges/hello/loadtest-server-config.jsonc
+examples/hello-cartridge/loadtest/hello_loadtest --clients 100 --messages 50
 ```
-
 
 ## 기술
 

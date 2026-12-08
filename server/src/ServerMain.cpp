@@ -1,9 +1,12 @@
-// 엔진 서버 실행 파일의 main(). metaverse_add_server()가 카트리지와 함께 링크함
-// 사용법: <서버> [config]   (기본값: 실행 파일 옆의 server-config.jsonc)
-// 설정 파일의 "database": { "url": ... }가 있으면 DB에 접속함. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
-// 운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
+// 엔진 서버 실행 파일 metaverse_server의 main()
+// 사용법: metaverse_server [config]   (기본값: 실행 파일 옆의 server-config.jsonc)
+//
+// 설정 파일의 엔진 항목
+//   "cartridge": 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 설정 파일 기준 경로
+//   "database": { "url": ... } 있으면 DB에 접속함. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
+//               운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
 
-#include "metaverse/server/Cartridge.hpp"
+#include "CartridgeLibrary.hpp"
 #include "metaverse/server/EngineServer.hpp"
 #include "realtimenet/utility/ConfigPath.hpp"
 #include "realtimenet/utility/JsonConfig.hpp"
@@ -19,31 +22,51 @@
 
 namespace
 {
-    // DB 접속 문자열. 없으면 빈 문자열, 설정 파일의 "database" 영역이 틀리면 nullopt
-    // 설정 파일 자체를 못 읽으면 서버가 시작할 때 다시 읽으며 알리므로 여기서는 빈 문자열
-    std::optional<std::string> readDatabaseUrl(const std::filesystem::path &configPath)
+    struct EngineSettings
     {
-        if (const char *url = std::getenv("DATABASE_URL"); url && *url)
-        {
-            return url;
-        }
+        std::filesystem::path cartridgePath;
+        // 비어 있으면 DB 없이 실행
+        std::string databaseUrl;
+    };
 
+    // 틀린 항목이 있으면 이유를 출력하고 nullopt
+    std::optional<EngineSettings> readEngineSettings(const std::filesystem::path &configPath)
+    {
         nlohmann::json config;
 
         try
         {
             config = realtimenet::loadJsonFile(configPath);
         }
-        catch (const std::exception &)
+        catch (const std::exception &e)
         {
-            return std::string();
+            std::cerr << "config " << configPath.string() << ": " << e.what() << '\n';
+            return std::nullopt;
+        }
+
+        EngineSettings settings;
+
+        const auto cartridge = config.find("cartridge");
+
+        if (cartridge == config.end() || !cartridge->is_string() || cartridge->get<std::string>().empty())
+        {
+            std::cerr << "config: \"cartridge\" must be a cartridge name or a library path\n";
+            return std::nullopt;
+        }
+
+        settings.cartridgePath = metaverse::resolveCartridgePath(cartridge->get<std::string>(), configPath);
+
+        if (const char *url = std::getenv("DATABASE_URL"); url && *url)
+        {
+            settings.databaseUrl = url;
+            return settings;
         }
 
         const auto database = config.find("database");
 
         if (database == config.end())
         {
-            return std::string();
+            return settings;
         }
 
         const auto url = database->is_object() ? database->find("url") : database->end();
@@ -54,7 +77,12 @@ namespace
             return std::nullopt;
         }
 
-        return url == database->end() ? std::string() : url->get<std::string>();
+        if (url != database->end())
+        {
+            settings.databaseUrl = url->get<std::string>();
+        }
+
+        return settings;
     }
 } // namespace
 
@@ -62,26 +90,36 @@ int main(int argc, char *argv[])
 {
     const std::filesystem::path configPath =
         realtimenet::resolveConfigPath(argc > 1 ? argv[1] : "", "server-config.jsonc");
-    const std::optional<std::string> databaseUrl = readDatabaseUrl(configPath);
+    const std::optional<EngineSettings> settings = readEngineSettings(configPath);
 
-    if (!databaseUrl)
+    if (!settings)
     {
         return 1;
     }
 
-    std::unique_ptr<metaverse::Cartridge> cartridge = metaverse::createCartridge();
+    // 카트리지 코드를 쓰는 서버보다 먼저 만들어 나중에 지워지게 함
+    metaverse::CartridgeLibrary library;
+    std::string error;
+
+    if (!library.load(settings->cartridgePath, error))
+    {
+        std::cerr << "Failed to load cartridge " << settings->cartridgePath.string() << ": " << error << '\n';
+        return 1;
+    }
+
+    std::unique_ptr<metaverse::Cartridge> cartridge = library.createCartridge();
 
     if (!cartridge)
     {
-        std::cerr << "createCartridge() returned no cartridge\n";
+        std::cerr << "metaverse_create_cartridge() returned no cartridge\n";
         return 1;
     }
 
     metaverse::EngineServer server(configPath.string(), std::move(cartridge));
 
-    if (!databaseUrl->empty())
+    if (!settings->databaseUrl.empty())
     {
-        if (!server.startDatabase(*databaseUrl))
+        if (!server.startDatabase(settings->databaseUrl))
         {
             return 1;
         }

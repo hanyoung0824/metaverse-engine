@@ -12,7 +12,7 @@ namespace metaverse
     class EngineServer;
 
     // 엔진에 끼우는 게임 콘텐츠. 게임 규칙만 담고, 접속, 로그인, 사용자 목록, DB 스레드는 엔진이 맡음
-    // 엔진의 main()이 createCartridge()로 만들어 EngineServer에 넘김
+    // 카트리지는 공유 라이브러리로 빌드하고, 엔진의 main()이 설정 파일의 "cartridge"를 보고 불러와 EngineServer에 넘김
     // 모든 훅은 네트워크 스레드에서 호출
     class Cartridge
     {
@@ -45,7 +45,26 @@ namespace metaverse
         virtual void onServerStopped() {}
     };
 
-    // 카트리지 라이브러리가 하나 정의함. 엔진의 main()이 불러 서버에 끼움
-    // 나중에 공유 라이브러리로 실행 중에 바꿔 끼울 때도 이 함수가 진입점이 됨
-    std::unique_ptr<Cartridge> createCartridge();
+    // Cartridge 클래스나 이 헤더가 바뀌어 예전에 빌드한 카트리지와 맞지 않게 되면 올림
+    // 엔진은 카트리지를 불러올 때 이 값이 다르면 거부함
+    constexpr int cartridgeApiVersion = 1;
 } // namespace metaverse
+
+#if defined(_WIN32)
+#define METAVERSE_CARTRIDGE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define METAVERSE_CARTRIDGE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+
+// 카트리지 라이브러리의 진입점. 소스 하나에 METAVERSE_CARTRIDGE(카트리지 클래스)를 한 번 둠
+// 엔진은 metaverse_cartridge_api_version()으로 버전을 확인한 뒤 metaverse_create_cartridge()로 카트리지를 만듦
+// 만든 카트리지는 엔진이 지우고, 라이브러리는 그 뒤에 내림
+#define METAVERSE_CARTRIDGE(Type)                                                                                      \
+    METAVERSE_CARTRIDGE_EXPORT int metaverse_cartridge_api_version()                                                   \
+    {                                                                                                                  \
+        return ::metaverse::cartridgeApiVersion;                                                                       \
+    }                                                                                                                  \
+    METAVERSE_CARTRIDGE_EXPORT ::metaverse::Cartridge *metaverse_create_cartridge()                                    \
+    {                                                                                                                  \
+        return new Type();                                                                                             \
+    }

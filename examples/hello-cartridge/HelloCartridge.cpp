@@ -48,7 +48,4 @@ namespace
     };
 } // namespace
 
-std::unique_ptr<metaverse::Cartridge> metaverse::createCartridge()
-{
-    return std::make_unique<HelloCartridge>();
-}
+METAVERSE_CARTRIDGE(HelloCartridge)

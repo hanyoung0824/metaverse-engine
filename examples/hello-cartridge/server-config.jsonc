@@ -1,5 +1,7 @@
-// 예제 서버 설정. 인자가 없으면 실행 파일 옆의 이 파일을 읽음
+// hello 카트리지 서버 설정: metaverse_server cartridges/hello/server-config.jsonc
 {
+	// 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 이 파일 기준 경로
+	"cartridge": "hello",
 	"engine": {
 		// 브라우저 클라이언트가 붙으므로 websocket
 		"transport": "websocket",

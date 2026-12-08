@@ -1,6 +1,6 @@
 // 사용법: hello_loadtest [--host 127.0.0.1] [--port 12345] [--clients 100] [--messages 50] [--interval-ms 100]
 // [--timeout-s 60]
-// 서버는 TCP, 수신 제한을 높인 설정으로 띄움: hello_server loadtest-server-config.jsonc
+// 서버는 TCP, 수신 제한을 높인 설정으로 띄움: metaverse_server cartridges/hello/loadtest-server-config.jsonc
 //
 // 봇 clients개가 로그인한 뒤 각자 messages개의 Say를 interval-ms 간격으로 보냄
 // hello 서버는 Said를 모두에게 보내므로 봇마다 clients * messages개를 받아야 함

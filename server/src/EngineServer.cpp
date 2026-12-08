@@ -61,8 +61,7 @@ namespace metaverse
         m_cartridge->onUserLeft(user, reason);
     }
 
-    void EngineServer::handleLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                                   const c2s::Login &packet)
+    void EngineServer::handleLogin(const std::shared_ptr<realtimenet::Connection> &connection, const c2s::Login &packet)
     {
         LoginResult result = LoginResult::Ok;
 
