@@ -83,7 +83,7 @@ metaverse_add_server(marmalade_server CARTRIDGE marmalade_cartridge CONFIG serve
 실행 파일은 `build/<preset>/cartridge/` 아래에 생기고, `CONFIG`로 준 설정 파일이 옆에 복사됩니다.
 라이브러리 의존성은 엔진의 `vcpkg.json`에 있는 것만 쓸 수 있습니다.
 
-실행: `marmalade_server [config]`. 환경 변수 `DATABASE_URL`이 있으면 DB에 접속합니다.
+실행: `marmalade_server [config]`. 설정 파일의 `"database": { "url": ... }`로 DB에 접속하며, 환경 변수 `DATABASE_URL`이 있으면 그 값이 우선합니다.
 
 - 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨

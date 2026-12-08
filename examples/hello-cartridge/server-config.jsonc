@@ -20,6 +20,9 @@
 		"loginTimeoutSeconds": 30,
 		"maxConnections": 10000
 	},
+	// DB 접속 문자열(개발용 DB: 엔진 폴더에서 docker compose up -d). 빼면 DB 없이 실행
+	// 환경 변수 DATABASE_URL이 있으면 그 값이 우선. 운영 서버 비밀번호는 파일에 두지 말고 환경 변수로 넘김
+	// "database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
 	// level: debug, info, warning, error
 	"log": {
 		"engine": { "console": { "level": "info" } },
