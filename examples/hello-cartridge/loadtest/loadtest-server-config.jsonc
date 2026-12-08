@@ -1,0 +1,25 @@
+// 부하 테스트용 서버 설정: hello_server loadtest-server-config.jsonc
+// 항목 설명은 ../server-config.jsonc 참고. 봇은 TCP로만 붙음
+{
+	"engine": {
+		"transport": "tcp",
+		"port": 12345,
+		"heartbeat": { "intervalSeconds": 10, "timeoutSeconds": 30 },
+		// 봇은 재접속하지 않음
+		"session": { "resumeTimeoutSeconds": 0 },
+		"closeTimeoutSeconds": 5,
+		"sendQueueLimitKB": 1024,
+		"receiveLimit": { "packetsPerSecond": 1000 },
+		"statsIntervalSeconds": 1,
+		"loginTimeoutSeconds": 30,
+		"maxConnections": 10000
+	},
+	"log": {
+		"engine": {
+			"console": { "level": "info" }
+		},
+		"app": {
+			"console": { "level": "warning" }
+		}
+	}
+}

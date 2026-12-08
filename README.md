@@ -17,7 +17,7 @@ server/                 엔진 서버 (C++, 타깃 metaverse::server)
 ├── src/                ServerMain.cpp는 실행 파일의 main() (타깃 metaverse::server_main)
 └── tests/
 cmake/                  metaverse_add_server()
-examples/hello-cartridge/  가장 작은 카트리지 예제
+examples/hello-cartridge/  가장 작은 카트리지 예제와 콘솔 클라이언트(client/), 부하 테스트(loadtest/)
 database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
 compose.yaml            개발용 PostgreSQL
 client/                 엔진 클라이언트 (TypeScript, 예정)
@@ -131,6 +131,23 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/meta
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
+
+## 예제 실행
+
+빌드하면 각 실행 파일 옆에 설정 파일이 복사되고, 인자를 주지 않으면 그 파일(포트 12345, WebSocket)을 읽습니다.
+
+```
+cd build/linux-debug/examples/hello-cartridge
+./hello_server
+client/hello_client      # 터미널마다 하나씩 띄워 닉네임을 입력하고 말하기
+```
+
+부하 테스트는 TCP, 수신 제한을 높인 설정으로 서버를 띄운 뒤 봇을 붙입니다.
+
+```
+./hello_server loadtest/loadtest-server-config.jsonc
+loadtest/hello_loadtest --clients 100 --messages 50
+```
 
 
 ## 기술

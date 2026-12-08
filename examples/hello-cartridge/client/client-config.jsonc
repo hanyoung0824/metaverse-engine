@@ -1,0 +1,27 @@
+// hello 클라이언트 설정. 인자가 없으면 실행 파일 옆의 이 파일을 읽음
+{
+	"engine": {
+		// "tcp" 또는 "websocket". 서버와 같아야 함
+		"transport": "websocket",
+		"host": "127.0.0.1",
+		"port": 12345,
+		// 닫을 때 남은 데이터를 보내며 기다리는 최대 시간
+		"closeTimeoutSeconds": 5,
+		"connectTimeoutSeconds": 5,
+		// 재접속 간격(1, 2, 4초…)의 상한. 0이면 재접속 안 함
+		"reconnectMaxDelaySeconds": 30,
+		// onUpdate() 호출 간격
+		"tickIntervalMs": 50
+	},
+	// level: debug, info, warning, error
+	"log": {
+		"engine": {
+			"console": { "level": "info" }
+			// "file": { "level": "debug", "path": "logs/client-engine.log", "maxSizeMB": 10, "maxFiles": 5 }
+		},
+		"app": {
+			"console": { "level": "info" }
+			// "file": { "level": "debug", "path": "logs/client-app.log", "maxSizeMB": 10, "maxFiles": 5 }
+		}
+	}
+}
