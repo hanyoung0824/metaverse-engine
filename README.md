@@ -34,13 +34,15 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 
 | 순서 | 클라이언트 → 서버 | 서버 → 클라이언트 |
 |---|---|---|
-| 1 | `GuestLogin(게스트 토큰)` 또는 `GoogleLogin(구글 ID 토큰)` | `LoginResult(결과, userId, 닉네임, 새 게스트 토큰)` |
+| 1 (처음) | `GuestLogin()` 또는 `SocialLogin(방식, 자격 증명)` | `LoginResult(결과, userId, 방식, 닉네임, 새 로그인 토큰)` |
+| 1 (다음부터) | `TokenLogin(로그인 토큰)` | `LoginResult` (로그인 토큰은 비어 있음) |
 | 2 | 닉네임이 비어 있으면 `SetNickname(닉네임)` | `SetNicknameResult`. 성공하면 입장 (`onUserEntered`) |
-| 게스트일 때 언제든 | `LinkGoogle(구글 ID 토큰)` | `LinkGoogleResult` |
+| 게스트일 때 언제든 | `LinkAccount(방식, 자격 증명)` | `LinkAccountResult` |
 
-- 게스트: 토큰을 비워 보내면 새 계정을 만들고 무작위 게스트 토큰을 한 번 돌려줍니다. 클라이언트가 보관했다가 다음에 보내면 같은 계정입니다. DB에는 토큰의 SHA-256만 둡니다
-- 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. 토큰 자체는 저장하지 않습니다
-- 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트로 로그인한 상태에서 `LinkGoogle`을 보내면 그 계정이 구글 계정으로 바뀌어, 그 뒤로는 구글 로그인으로 같은 계정에 들어오고 게스트 토큰은 더 쓸 수 없습니다. 게스트가 아닌 계정이면 `AlreadyLinked`, 그 구글 계정으로 이미 다른 계정이 있으면 `GoogleAccountInUse`
+- 로그인 토큰: 처음 로그인에 성공하면 서버가 무작위 토큰을 하나 줍니다. 클라이언트가 보관했다가 다음에 `TokenLogin`으로 보내면 다시 로그인하지 않고 같은 계정으로 들어옵니다. 기기마다 하나씩 생기고, DB(`login_tokens`)에는 토큰의 SHA-256만 둡니다
+- 게스트: `GuestLogin`은 늘 새 계정을 만듭니다. 게스트는 로그인 토큰이 유일한 열쇠라 잃으면 그 계정에는 다시 들어올 수 없습니다
+- 소셜: 방식 번호는 `AuthProvider`(0 게스트, 1 구글). 구글은 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
+- 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트로 로그인한 상태에서 `LinkAccount`를 보내면 그 계정이 소셜 계정으로 바뀌어, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 이미 받은 로그인 토큰도 그대로 씁니다. 게스트가 아닌 계정이면 `NotGuest`, 그 소셜 계정으로 이미 다른 계정이 있으면 `AccountInUse`
 - 같은 계정은 한 번에 한 연결만 (`AccountInUse`). 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
 
@@ -49,17 +51,17 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 `client/`는 브라우저 게임 클라이언트가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없고, 게임 클라이언트는 카트리지 저장소에 둡니다.
 npm에 올리지 않고, 게임 클라이언트가 `"@metaverse/client": "file:../../metaverse-engine/client"`로 옆 폴더의 TS 소스를 그대로 가져갑니다.
 
-- `EngineClient`: 접속, 게스트와 구글 로그인, 구글 연동, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
+- `EngineClient`: 접속, 게스트, 소셜(구글), 로그인 토큰 로그인, 계정 연동, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
 - `Connection`: realtime-net 규칙 그대로. ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
 - `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, uint64는 bigint, 문자열은 UTF-8)
-- `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김
+- `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김. `readGoogleProfile()`은 화면에 보여 줄 이메일을 꺼냄
 
 ```ts
 const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVersion: 1 });
 client.onEntered = (user) => console.log(`${user.nickname} 입장`);
 await client.connect();
-const login = await client.loginAsGuest(savedGuestToken);
-if (login.guestToken) save(login.guestToken);
+const login = saved ? await client.loginWithToken(saved) : await client.loginAsGuest();
+if (login.loginToken) save(login.loginToken);
 if (!login.nickname) await client.setNickname('셜록');
 ```
 
@@ -203,7 +205,7 @@ docker compose up -d
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse_dev -d metaverse_account_dev < database/migrations/<파일>.sql
 ```
 
-로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 서버 코드의 `accounts::Provider`와 같아야 합니다.
+로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 기기마다 받은 로그인 토큰의 해시입니다.
 
 ## 빌드
 

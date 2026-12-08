@@ -2,7 +2,7 @@
 -- 이미 있는 DB에 바꾼 내용을 넣을 때는 database/migrations의 SQL을 씀
 
 -- 로그인 방식. 새 소셜 로그인을 붙이면 여기와 database/migrations에 한 행 추가
--- 번호는 서버 코드(server/src/Accounts.hpp의 Provider)와 같아야 함
+-- 번호는 엔진 프로토콜(protocol/include/metaverse/protocol/EngineProtocol.hpp의 AuthProvider)과 같아야 함
 CREATE TABLE IF NOT EXISTS auth_providers (
     provider  SMALLINT PRIMARY KEY,
     name      TEXT NOT NULL UNIQUE
@@ -18,7 +18,7 @@ ON CONFLICT (provider) DO NOTHING;
 CREATE TABLE IF NOT EXISTS accounts (
     account_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     provider    SMALLINT NOT NULL REFERENCES auth_providers (provider),
-    -- 그 방식 안에서 바뀌지 않는 사용자 id. 게스트는 게스트 토큰의 SHA-256(16진수), 구글은 ID 토큰의 sub
+    -- 그 방식 안에서 바뀌지 않는 사용자 id. 게스트는 처음 준 로그인 토큰의 SHA-256(16진수), 구글은 ID 토큰의 sub
     -- 이메일은 바뀔 수 있어 쓰지 않음
     subject     TEXT NOT NULL,
     -- 처음 로그인한 뒤 정하므로 비어 있을 수 있음. 규칙 검사는 서버(isValidNickname)가 함
@@ -29,3 +29,14 @@ CREATE TABLE IF NOT EXISTS accounts (
     last_login  TIMESTAMPTZ,
     UNIQUE (provider, subject)
 );
+
+-- 로그인 토큰. 로그인에 성공하면 서버가 하나 만들어 주고, 클라이언트는 다음에 이것으로 바로 로그인함
+-- 기기(브라우저)마다 하나씩 생김. 토큰 자체는 저장하지 않으므로 DB가 새어도 이것으로 들어올 수 없음
+CREATE TABLE IF NOT EXISTS login_tokens (
+    token_hash  TEXT PRIMARY KEY, -- SHA-256(16진수)
+    account_id  BIGINT NOT NULL REFERENCES accounts (account_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS login_tokens_account_id ON login_tokens (account_id);

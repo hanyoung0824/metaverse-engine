@@ -12,88 +12,127 @@
 // 엔진이 처리하는 패킷. 받은 값은 믿을 수 없으므로 validate()에서 값 규칙 검사 필수
 //
 // 로그인 흐름
-//   1. GuestLogin 또는 GoogleLogin → LoginResult (userId, 정해 둔 닉네임, 새 게스트면 게스트 토큰)
+//   1. 처음: GuestLogin(새 게스트) 또는 SocialLogin(구글 등) → LoginResult (userId, 방식, 닉네임, 로그인 토큰)
+//      다음부터: 보관한 로그인 토큰으로 TokenLogin → LoginResult (로그인 토큰은 비어 있음, 그대로 계속 씀)
 //   2. 닉네임이 비어 있으면 SetNickname → SetNicknameResult
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
-//   로그인한 뒤 게스트라면 LinkGoogle로 구글 계정으로 바꿀 수 있음 (계정 하나에 로그인 수단 하나)
+//   로그인한 뒤 게스트라면 LinkAccount로 소셜 계정으로 바꿀 수 있음 (계정 하나에 로그인 수단 하나)
 namespace metaverse::c2s
 {
-    // 게스트로 로그인. 처음이면 guestToken을 비워 보내고, 받은 토큰을 보관해 두었다가 다음에 보냄
+    // 새 게스트 계정을 만들어 로그인. 결과의 로그인 토큰을 잃으면 그 게스트 계정에는 다시 들어올 수 없음
     class GuestLogin : public realtimenet::Packet<EnginePacketId::C2S_GuestLogin>
     {
     public:
-        GuestLogin() = default;
-        explicit GuestLogin(std::string guestToken) : guestToken(std::move(guestToken)) {}
-
-        bool read(realtimenet::PacketReader &reader) override
+        bool read(realtimenet::PacketReader &) override
         {
-            return reader.readString(guestToken);
+            return true;
         }
 
-        bool validate() const override
-        {
-            return guestToken.size() <= maxGuestTokenBytes;
-        }
-
-        void write(realtimenet::PacketWriter &writer) const override
-        {
-            writer.writeString(guestToken);
-        }
-
-    public:
-        std::string guestToken;
+        void write(realtimenet::PacketWriter &) const override {}
     };
 
-    // 구글 로그인으로 받은 ID 토큰(JWT)으로 로그인. 처음 보는 구글 계정이면 새 계정을 만듦
-    class GoogleLogin : public realtimenet::Packet<EnginePacketId::C2S_GoogleLogin>
+    // 소셜 로그인으로 받은 자격 증명으로 로그인. 처음 보는 소셜 계정이면 새 계정을 만듦
+    class SocialLogin : public realtimenet::Packet<EnginePacketId::C2S_SocialLogin>
     {
     public:
-        GoogleLogin() = default;
-        explicit GoogleLogin(std::string idToken) : idToken(std::move(idToken)) {}
+        SocialLogin() = default;
+        SocialLogin(AuthProvider provider, std::string credential)
+            : provider(provider), credential(std::move(credential))
+        {
+        }
 
         bool read(realtimenet::PacketReader &reader) override
         {
-            return reader.readString(idToken);
+            return readSocialCredential(reader, provider, credential);
         }
 
         bool validate() const override
         {
-            return !idToken.empty() && idToken.size() <= maxGoogleIdTokenBytes;
+            return isSocialProvider(provider) && !credential.empty() && credential.size() <= maxSocialCredentialBytes;
         }
 
         void write(realtimenet::PacketWriter &writer) const override
         {
-            writer.writeString(idToken);
+            writer.writeUInt16(static_cast<std::uint16_t>(provider));
+            writer.writeString(credential);
+        }
+
+        static bool readSocialCredential(realtimenet::PacketReader &reader, AuthProvider &provider,
+                                         std::string &credential)
+        {
+            std::uint16_t value = 0;
+
+            if (!reader.readUInt16(value) || !reader.readString(credential))
+            {
+                return false;
+            }
+
+            provider = static_cast<AuthProvider>(value);
+            return true;
         }
 
     public:
-        std::string idToken;
+        AuthProvider provider = AuthProvider::Google;
+        // 구글은 ID 토큰(JWT)
+        std::string credential;
     };
 
-    // 게스트 계정을 구글 계정으로 바꿈. 그 뒤로는 구글 로그인으로 같은 계정에 들어오고, 게스트 토큰은 더 쓸 수 없음
-    class LinkGoogle : public realtimenet::Packet<EnginePacketId::C2S_LinkGoogle>
+    // 전에 받아 보관한 로그인 토큰으로 로그인
+    class TokenLogin : public realtimenet::Packet<EnginePacketId::C2S_TokenLogin>
     {
     public:
-        LinkGoogle() = default;
-        explicit LinkGoogle(std::string idToken) : idToken(std::move(idToken)) {}
+        TokenLogin() = default;
+        explicit TokenLogin(std::string loginToken) : loginToken(std::move(loginToken)) {}
 
         bool read(realtimenet::PacketReader &reader) override
         {
-            return reader.readString(idToken);
+            return reader.readString(loginToken);
         }
 
         bool validate() const override
         {
-            return !idToken.empty() && idToken.size() <= maxGoogleIdTokenBytes;
+            return !loginToken.empty() && loginToken.size() <= maxLoginTokenBytes;
         }
 
         void write(realtimenet::PacketWriter &writer) const override
         {
-            writer.writeString(idToken);
+            writer.writeString(loginToken);
         }
 
     public:
-        std::string idToken;
+        std::string loginToken;
+    };
+
+    // 게스트 계정을 소셜 계정으로 바꿈. 그 뒤로는 그 소셜 로그인으로 같은 계정에 들어옴
+    // 이미 받은 로그인 토큰은 그대로 쓸 수 있음
+    class LinkAccount : public realtimenet::Packet<EnginePacketId::C2S_LinkAccount>
+    {
+    public:
+        LinkAccount() = default;
+        LinkAccount(AuthProvider provider, std::string credential)
+            : provider(provider), credential(std::move(credential))
+        {
+        }
+
+        bool read(realtimenet::PacketReader &reader) override
+        {
+            return SocialLogin::readSocialCredential(reader, provider, credential);
+        }
+
+        bool validate() const override
+        {
+            return isSocialProvider(provider) && !credential.empty() && credential.size() <= maxSocialCredentialBytes;
+        }
+
+        void write(realtimenet::PacketWriter &writer) const override
+        {
+            writer.writeUInt16(static_cast<std::uint16_t>(provider));
+            writer.writeString(credential);
+        }
+
+    public:
+        AuthProvider provider = AuthProvider::Google;
+        std::string credential;
     };
 
     // 로그인한 뒤 닉네임이 없을 때 한 번 정함
@@ -131,54 +170,59 @@ namespace metaverse::s2c
     public:
         LoginResult() = default;
         explicit LoginResult(metaverse::LoginResult result) : result(result) {}
-        LoginResult(UserId userId, std::string nickname, std::string guestToken)
-            : userId(userId), nickname(std::move(nickname)), guestToken(std::move(guestToken))
+        LoginResult(UserId userId, AuthProvider provider, std::string nickname, std::string loginToken)
+            : userId(userId), provider(provider), nickname(std::move(nickname)), loginToken(std::move(loginToken))
         {
         }
 
         bool read(realtimenet::PacketReader &reader) override
         {
             std::uint16_t value = 0;
+            std::uint16_t providerValue = 0;
 
-            if (!reader.readUInt16(value) || !reader.readUInt64(userId) || !reader.readString(nickname) ||
-                !reader.readString(guestToken))
+            if (!reader.readUInt16(value) || !reader.readUInt64(userId) || !reader.readUInt16(providerValue) ||
+                !reader.readString(nickname) || !reader.readString(loginToken))
             {
                 return false;
             }
 
             result = static_cast<metaverse::LoginResult>(value);
+            provider = static_cast<AuthProvider>(providerValue);
             return true;
         }
 
         bool validate() const override
         {
             return result <= metaverse::LoginResult::Unavailable && nickname.size() <= maxNicknameBytes &&
-                   guestToken.size() <= maxGuestTokenBytes;
+                   loginToken.size() <= maxLoginTokenBytes;
         }
 
         void write(realtimenet::PacketWriter &writer) const override
         {
             writer.writeUInt16(static_cast<std::uint16_t>(result));
             writer.writeUInt64(userId);
+            writer.writeUInt16(static_cast<std::uint16_t>(provider));
             writer.writeString(nickname);
-            writer.writeString(guestToken);
+            writer.writeString(loginToken);
         }
 
     public:
         metaverse::LoginResult result = metaverse::LoginResult::Ok;
         // 아래는 성공했을 때만 채움
         UserId userId = 0;
+        // 이 계정의 로그인 방식. 게스트면 계정 연동을 권할 수 있음
+        AuthProvider provider = AuthProvider::Guest;
         // 정해 둔 닉네임. 비어 있으면 SetNickname으로 정해야 입장함
         std::string nickname;
-        // 새 게스트일 때만 채움. 다시 받을 수 없으므로 클라이언트가 보관해야 함
-        std::string guestToken;
+        // GuestLogin, SocialLogin일 때만 새로 줌. 클라이언트가 보관해 다음에 TokenLogin으로 보냄
+        std::string loginToken;
     };
 
-    class LinkGoogleResult : public realtimenet::Packet<EnginePacketId::S2C_LinkGoogleResult>
+    class LinkAccountResult : public realtimenet::Packet<EnginePacketId::S2C_LinkAccountResult>
     {
     public:
-        LinkGoogleResult() = default;
-        explicit LinkGoogleResult(metaverse::LinkGoogleResult result) : result(result) {}
+        LinkAccountResult() = default;
+        explicit LinkAccountResult(metaverse::LinkAccountResult result) : result(result) {}
 
         bool read(realtimenet::PacketReader &reader) override
         {
@@ -189,13 +233,13 @@ namespace metaverse::s2c
                 return false;
             }
 
-            result = static_cast<metaverse::LinkGoogleResult>(value);
+            result = static_cast<metaverse::LinkAccountResult>(value);
             return true;
         }
 
         bool validate() const override
         {
-            return result <= metaverse::LinkGoogleResult::Unavailable;
+            return result <= metaverse::LinkAccountResult::Unavailable;
         }
 
         void write(realtimenet::PacketWriter &writer) const override
@@ -204,7 +248,7 @@ namespace metaverse::s2c
         }
 
     public:
-        metaverse::LinkGoogleResult result = metaverse::LinkGoogleResult::Ok;
+        metaverse::LinkAccountResult result = metaverse::LinkAccountResult::Ok;
     };
 
     class SetNicknameResult : public realtimenet::Packet<EnginePacketId::S2C_SetNicknameResult>

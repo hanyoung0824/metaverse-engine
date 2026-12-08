@@ -19,13 +19,20 @@ namespace metaverse
     class GoogleIdTokenVerifier;
     struct GoogleIdTokenResult;
 
-    // 엔진 서버. 게스트, 구글 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를 만들어 입장시킴
-    // 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함
-    // 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함
-    // 핸들러와 훅은 모두 네트워크 스레드에서 호출
+    // 엔진 서버. 게스트, 소셜(구글), 로그인 토큰 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를 만들어
+    // 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함 게임 규칙은
+    // 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두 네트워크 스레드에서 호출
     class EngineServer final : public realtimenet::Server
     {
     public:
+        // 로그인한 계정
+        struct LoggedInAccount
+        {
+            UserId userId = 0;
+            AuthProvider provider = AuthProvider::Guest;
+            std::string nickname;
+        };
+
         // configPath는 설정 파일 경로. 비어 있으면 실행 파일 옆의 server-config.jsonc
         // 카트리지의 onLoad()를 여기서 부름
         EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge);
@@ -102,19 +109,22 @@ namespace metaverse
         // 로그인 요청을 받아 둠. 이미 로그인했거나 처리 중이면 결과를 보내고 false
         bool beginLogin(const std::shared_ptr<realtimenet::Connection> &connection);
 
-        void handleGuestLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                              const c2s::GuestLogin &packet);
+        void handleGuestLogin(const std::shared_ptr<realtimenet::Connection> &connection);
 
-        void handleGoogleLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                               const c2s::GoogleLogin &packet);
+        void handleTokenLogin(const std::shared_ptr<realtimenet::Connection> &connection,
+                              const c2s::TokenLogin &packet);
 
-        void loginWithGoogleSubject(const std::shared_ptr<realtimenet::Connection> &connection, std::string subject);
+        void handleSocialLogin(const std::shared_ptr<realtimenet::Connection> &connection,
+                               const c2s::SocialLogin &packet);
 
-        // DB 작업이 끝난 뒤. account가 없으면 result로 실패를 알림
-        void finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result, UserId userId,
-                         std::string nickname, std::string guestToken);
+        void loginWithSocialSubject(const std::shared_ptr<realtimenet::Connection> &connection, AuthProvider provider,
+                                    std::string subject);
 
-        void handleLinkGoogle(const std::shared_ptr<realtimenet::Session> &session, const c2s::LinkGoogle &packet);
+        // DB 작업이 끝난 뒤. result가 Ok가 아니면 실패를 알림. loginToken은 새로 줄 때만 채움
+        void finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
+                         LoggedInAccount account, std::string loginToken);
+
+        void handleLinkAccount(const std::shared_ptr<realtimenet::Session> &session, const c2s::LinkAccount &packet);
 
         void handleSetNickname(const std::shared_ptr<realtimenet::Session> &session, const c2s::SetNickname &packet);
 

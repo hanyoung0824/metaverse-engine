@@ -12,10 +12,11 @@ namespace metaverse
     enum class EnginePacketId : std::uint16_t
     {
         C2S_GuestLogin = realtimenet::firstAppPacketId,
-        C2S_GoogleLogin,
+        C2S_SocialLogin,
+        C2S_TokenLogin,
         S2C_LoginResult,
-        C2S_LinkGoogle,
-        S2C_LinkGoogleResult,
+        C2S_LinkAccount,
+        S2C_LinkAccountResult,
         C2S_SetNickname,
         S2C_SetNicknameResult,
     };
@@ -23,7 +24,7 @@ namespace metaverse
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 2;
+    constexpr std::uint8_t engineProtocolVersion = 3;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음
@@ -42,27 +43,41 @@ namespace metaverse
     // 사용자를 가리키는 값. DB의 account_id
     using UserId = std::uint64_t;
 
-    // 게스트 토큰: 서버가 새 게스트에게 한 번 주는 비밀 값. 클라이언트가 보관했다가 다음 게스트 로그인에 보냄
-    // 구글 ID 토큰: 클라이언트가 구글 로그인으로 받은 JWT. 1~2KB
-    constexpr std::size_t maxGuestTokenBytes = 64;
-    constexpr std::size_t maxGoogleIdTokenBytes = 3072;
+    // 로그인 방식. DB auth_providers 테이블의 번호와 같아야 함
+    enum class AuthProvider : std::uint16_t
+    {
+        Guest = 0,
+        Google = 1,
+    };
+
+    // 소셜 로그인 방식인지 (게스트가 아니고 아는 번호)
+    constexpr bool isSocialProvider(AuthProvider provider)
+    {
+        return provider == AuthProvider::Google;
+    }
+
+    // 로그인 토큰: 로그인에 성공하면 서버가 주는 비밀 값(무작위 32바이트, base64url). 클라이언트가 보관했다가
+    //   다음에 TokenLogin으로 보내면 다시 로그인하지 않고 같은 계정으로 들어옴. 게스트는 이것이 유일한 열쇠
+    // 소셜 자격 증명: 클라이언트가 소셜 로그인으로 받은 값. 구글은 ID 토큰(JWT, 1~2KB)
+    constexpr std::size_t maxLoginTokenBytes = 64;
+    constexpr std::size_t maxSocialCredentialBytes = 3072;
 
     enum class LoginResult : std::uint16_t
     {
         Ok = 0,
-        InvalidToken = 1,    // 모르는 게스트 토큰이거나 검증에 실패한 구글 토큰
+        InvalidToken = 1,    // 모르는 로그인 토큰이거나 검증에 실패한 소셜 자격 증명
         AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
         AccountInUse = 3,    // 같은 계정이 다른 연결로 접속해 있음
-        Unavailable = 4,     // DB나 구글 로그인 설정이 없거나 잠시 쓸 수 없음
+        Unavailable = 4,     // DB나 그 소셜 로그인 설정이 없거나 잠시 쓸 수 없음
     };
 
-    enum class LinkGoogleResult : std::uint16_t
+    enum class LinkAccountResult : std::uint16_t
     {
         Ok = 0,
         InvalidToken = 1,
         NotLoggedIn = 2,
-        AlreadyLinked = 3,      // 게스트 계정이 아님 (이미 구글 등으로 로그인하는 계정)
-        GoogleAccountInUse = 4, // 그 구글 계정으로 이미 다른 계정이 있음
+        NotGuest = 3,     // 게스트 계정이 아님 (이미 소셜 계정)
+        AccountInUse = 4, // 그 소셜 계정으로 이미 다른 계정이 있음
         Unavailable = 5,
     };
 

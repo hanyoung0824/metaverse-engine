@@ -20,7 +20,7 @@ namespace metaverse::accounts
             return std::nullopt;
         }
 
-        return Account{rows[0][0].as<UserId>(), rows[0][1].as<std::string>()};
+        return Account{rows[0][0].as<UserId>(), provider, rows[0][1].as<std::string>()};
     }
 
     Account create(pqxx::work &work, Provider provider, std::string_view subject)
@@ -28,7 +28,43 @@ namespace metaverse::accounts
         const auto userId = work.query_value<UserId>(
             "INSERT INTO accounts (provider, subject, last_login) VALUES ($1, $2, now()) RETURNING account_id",
             pqxx::params{static_cast<std::int16_t>(provider), subject});
-        return Account{userId, ""};
+        return Account{userId, provider, ""};
+    }
+
+    std::pair<Account, std::string> createGuest(pqxx::work &work)
+    {
+        std::string token = makeToken();
+        const std::string hash = hashToken(token);
+        const Account account = create(work, Provider::Guest, hash);
+        work.exec("INSERT INTO login_tokens (token_hash, account_id) VALUES ($1, $2)",
+                  pqxx::params{hash, account.userId});
+        return {account, std::move(token)};
+    }
+
+    std::optional<Account> loginWithToken(pqxx::work &work, std::string_view token)
+    {
+        const pqxx::result rows =
+            work.exec("WITH used AS (UPDATE login_tokens SET last_used = now() WHERE token_hash = $1 "
+                      "RETURNING account_id) "
+                      "UPDATE accounts SET last_login = now() FROM used WHERE accounts.account_id = used.account_id "
+                      "RETURNING accounts.account_id, provider, coalesce(nickname, '')",
+                      pqxx::params{hashToken(token)});
+
+        if (rows.empty())
+        {
+            return std::nullopt;
+        }
+
+        return Account{rows[0][0].as<UserId>(), static_cast<Provider>(rows[0][1].as<std::int16_t>()),
+                       rows[0][2].as<std::string>()};
+    }
+
+    std::string issueToken(pqxx::work &work, UserId userId)
+    {
+        std::string token = makeToken();
+        work.exec("INSERT INTO login_tokens (token_hash, account_id) VALUES ($1, $2)",
+                  pqxx::params{hashToken(token), userId});
+        return token;
     }
 
     ConvertOutcome convertGuest(pqxx::work &work, UserId userId, Provider provider, std::string_view subject)
@@ -70,7 +106,7 @@ namespace metaverse::accounts
         }
     }
 
-    std::string makeGuestToken()
+    std::string makeToken()
     {
         std::array<unsigned char, 32> bytes{};
 
@@ -104,7 +140,7 @@ namespace metaverse::accounts
         return token;
     }
 
-    std::string hashGuestToken(std::string_view token)
+    std::string hashToken(std::string_view token)
     {
         std::array<unsigned char, EVP_MAX_MD_SIZE> digest{};
         unsigned int length = 0;
