@@ -5,7 +5,7 @@ Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우�
 
 연결과 세션, 재접속은 realtime-net이 맡고, 이 엔진은 그 위에서 사용자, 공간, 엔티티, 동기화를 맡습니다.
 특정 게임을 모르도록 유지합니다. 서버의 `main()`은 엔진이 갖고, 게임 콘텐츠는 카트리지로 끼웁니다.
-카트리지는 이 저장소를 서브모듈로 가져가는 쪽(예: marmalade-street)에 둡니다.
+카트리지는 엔진과 나란히 둔 별도 저장소(예: marmalade-street)에 둡니다.
 
 ## 구성
 
@@ -61,14 +61,28 @@ std::unique_ptr<metaverse::Cartridge> metaverse::createCartridge()
 }
 ```
 
-콘텐츠 쪽 CMake에서 엔진을 가져와 카트리지와 묶으면 서버 실행 파일이 나옵니다. 다른 카트리지를 끼우려면 `CARTRIDGE`만 바꿉니다.
+카트리지는 엔진과 나란히 둔 별도 폴더(저장소)입니다. 엔진을 빌드할 때 그 폴더를 가리키면 서버 실행 파일이 나옵니다.
+다른 카트리지를 끼우려면 경로만 바꿉니다.
+
+```
+~/projects/metaverse-engine/   이 저장소
+~/projects/marmalade-street/   카트리지
+
+cd ~/projects/metaverse-engine
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../marmalade-street
+cmake --build --preset linux-debug
+```
+
+카트리지 폴더의 `CMakeLists.txt`는 엔진이 `add_subdirectory()`로 읽습니다. `project()`는 필요 없고, 라이브러리를 만들어 `metaverse_add_server()`를 부르면 됩니다.
 
 ```cmake
-add_subdirectory(metaverse-engine)
 add_library(marmalade_cartridge STATIC ...)
 target_link_libraries(marmalade_cartridge PUBLIC metaverse::server)
 metaverse_add_server(marmalade_server CARTRIDGE marmalade_cartridge CONFIG server-config.jsonc)
 ```
+
+실행 파일은 `build/<preset>/cartridge/` 아래에 생기고, `CONFIG`로 준 설정 파일이 옆에 복사됩니다.
+라이브러리 의존성은 엔진의 `vcpkg.json`에 있는 것만 쓸 수 있습니다.
 
 실행: `marmalade_server [config]`. 환경 변수 `DATABASE_URL`이 있으면 DB에 접속합니다.
 
@@ -119,8 +133,6 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/meta
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
 
-콘텐츠 쪽에서는 `add_subdirectory()`로 가져가 카트리지가 `metaverse::server`를 링크합니다. 이때 테스트와 예제는 기본으로 꺼집니다.
-콘텐츠 저장소의 `vcpkg.json`에도 이 저장소의 의존성(`libpqxx` 포함)이 있어야 합니다.
 
 ## 기술
 
