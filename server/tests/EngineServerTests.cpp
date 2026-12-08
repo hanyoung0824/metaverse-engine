@@ -264,6 +264,9 @@ int main(int argc, char *argv[])
     server.stop();
     serverThread.join();
     holmesThread.join();
+
+    std::filesystem::remove(serverConfig);
+    std::filesystem::remove(clientConfig);
     CHECK(holmesExit == expected(metaverse::LoginResult::Ok));
     CHECK(server.waitFor("left holmes other users=0"));
 
