@@ -25,7 +25,7 @@ find_package(libpqxx CONFIG REQUIRED)
 target_link_libraries(metaverse_server PUBLIC realtimenet::server metaverse::protocol libpqxx::pqxx)
 
 # 서버 실행 파일의 main(). 카트리지의 createCartridge()를 불러 서버에 끼움. metaverse_add_server()가 링크함
-add_library(metaverse_server_main OBJECT main/ServerMain.cpp)
+add_library(metaverse_server_main OBJECT ${SOURCE_DIR}/ServerMain.cpp)
 add_library(metaverse::server_main ALIAS metaverse_server_main)
 target_link_libraries(metaverse_server_main PUBLIC metaverse::server)
 if(MSVC)

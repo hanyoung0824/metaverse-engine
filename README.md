@@ -14,8 +14,7 @@ external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재
 protocol/               엔진 패킷 정의 (C++ 헤더, 타깃 metaverse::protocol)
 server/                 엔진 서버 (C++, 타깃 metaverse::server)
 ├── include/metaverse/server/  공개 헤더
-├── src/
-├── main/               서버 실행 파일의 main() (타깃 metaverse::server_main)
+├── src/                ServerMain.cpp는 실행 파일의 main() (타깃 metaverse::server_main)
 └── tests/
 cmake/                  metaverse_add_server()
 examples/hello-cartridge/  가장 작은 카트리지 예제
