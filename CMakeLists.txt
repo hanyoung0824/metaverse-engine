@@ -21,7 +21,7 @@ endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MetaverseCartridge.cmake)
 
-option(METAVERSE_ENGINE_BUILD_EXAMPLES "Build the hello example cartridge, client and loadtest" ${PROJECT_IS_TOP_LEVEL})
+option(METAVERSE_ENGINE_BUILD_EXAMPLES "Build the hello example cartridge and client" ${PROJECT_IS_TOP_LEVEL})
 option(METAVERSE_ENGINE_BUILD_TESTS "Build engine unit tests" ${PROJECT_IS_TOP_LEVEL})
 
 if(METAVERSE_ENGINE_BUILD_TESTS)

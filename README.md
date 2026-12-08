@@ -17,7 +17,7 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
 cmake/                  metaverse_add_cartridge()
-examples/hello-cartridge/  가장 작은 카트리지 예제와 콘솔 클라이언트(client/), 부하 테스트(loadtest/)
+examples/hello-cartridge/  가장 작은 카트리지 예제와 콘솔 클라이언트(client/)
 database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
 compose.yaml            개발용 PostgreSQL
 client/                 엔진 클라이언트 (TypeScript, 예정)
@@ -126,7 +126,6 @@ m_engine->getDatabase().execute(
 | 파일 | 쓰는 곳 |
 |---|---|
 | `examples/hello-cartridge/server-config.jsonc` | hello 서버 |
-| `examples/hello-cartridge/loadtest/loadtest-server-config.jsonc` | 부하 테스트용 hello 서버 (TCP, 수신 제한 높임) |
 | `examples/hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
 | `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
 
@@ -168,13 +167,6 @@ hello 서버는 포트 12345, WebSocket으로 뜹니다.
 cd build/linux-debug
 ./metaverse_server cartridges/hello/server-config.jsonc
 examples/hello-cartridge/client/hello_client      # 터미널마다 하나씩 띄워 닉네임을 입력하고 말하기
-```
-
-부하 테스트는 TCP, 수신 제한을 높인 설정으로 서버를 띄운 뒤 봇을 붙입니다.
-
-```
-./metaverse_server cartridges/hello/loadtest-server-config.jsonc
-examples/hello-cartridge/loadtest/hello_loadtest --clients 100 --messages 50
 ```
 
 ## 기술
