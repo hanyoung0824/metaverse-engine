@@ -1,0 +1,9 @@
+// 개발용 로그인 서버 설정. 항목 설명은 src/LoginMain.cpp 맨 위
+{
+    "listen": { "address": "127.0.0.1", "port": 8080 },
+    "database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },
+    // OAuth 웹 클라이언트 ID는 브라우저에도 그대로 보이는 값이라 비밀이 아님. 게임 클라이언트도 같은 값을 씀
+    "auth": { "google": { "clientId": "499839929428-dc8env4k6j811mgegrnd1vcen1km9eta.apps.googleusercontent.com" } },
+    "cookie": { "secure": false },
+    "ticketLifetimeSeconds": 60
+}

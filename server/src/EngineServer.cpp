@@ -1,7 +1,6 @@
 #include "metaverse/server/EngineServer.hpp"
 
 #include "Accounts.hpp"
-#include "GoogleIdToken.hpp"
 #include "realtimenet/network/Connection.hpp"
 #include "realtimenet/utility/Log.hpp"
 
@@ -21,36 +20,14 @@ namespace metaverse
         : Server(std::move(configPath), makeProtocolVersion(cartridge->getProtocolVersion())),
           m_cartridge(std::move(cartridge))
     {
-        registerConnectionHandler<c2s::GuestLogin>(
-            [this](const auto &connection, const c2s::GuestLogin &) { handleGuestLogin(connection); });
-        registerConnectionHandler<c2s::SocialLogin>(
-            [this](const auto &connection, const c2s::SocialLogin &packet) { handleSocialLogin(connection, packet); });
-        registerConnectionHandler<c2s::TokenLogin>(
-            [this](const auto &connection, const c2s::TokenLogin &packet) { handleTokenLogin(connection, packet); });
-        registerHandler<c2s::LinkAccount>(
-            [this](const auto &session, const c2s::LinkAccount &packet) { handleLinkAccount(session, packet); });
+        registerConnectionHandler<c2s::TicketLogin>(
+            [this](const auto &connection, const c2s::TicketLogin &packet) { handleTicketLogin(connection, packet); });
         registerHandler<c2s::SetNickname>(
             [this](const auto &session, const c2s::SetNickname &packet) { handleSetNickname(session, packet); });
         m_cartridge->onLoad(*this);
     }
 
     EngineServer::~EngineServer() = default;
-
-    void EngineServer::enableGoogleLogin(std::string clientId)
-    {
-        m_google = std::make_unique<GoogleIdTokenVerifier>(
-            std::move(clientId), [this](std::function<void()> task) { post(std::move(task)); });
-    }
-
-    void EngineServer::enableGoogleLoginWithKeys(std::string clientId, std::string keysJson)
-    {
-        m_google = std::make_unique<GoogleIdTokenVerifier>(
-            std::move(clientId), [this](std::function<void()> task) { post(std::move(task)); },
-            [keysJson = std::move(keysJson)](std::string &) {
-                return std::optional<GoogleKeys>(
-                    GoogleKeys{keysJson, std::chrono::system_clock::now() + std::chrono::hours(24)});
-            });
-    }
 
     void EngineServer::onStart()
     {
@@ -61,20 +38,10 @@ namespace metaverse
         {
             realtimenet::logWarning("No database, logins will be refused");
         }
-
-        if (!m_google)
-        {
-            realtimenet::logInfo("Google login is not configured");
-        }
     }
 
     void EngineServer::onStop()
     {
-        if (m_google)
-        {
-            m_google->stop();
-        }
-
         m_database.stop();
         m_pendingLogins.clear();
         m_cartridge->onServerStopped();
@@ -141,109 +108,33 @@ namespace metaverse
         return true;
     }
 
-    void EngineServer::handleGuestLogin(const std::shared_ptr<realtimenet::Connection> &connection)
+    void EngineServer::handleTicketLogin(const std::shared_ptr<realtimenet::Connection> &connection,
+                                         const c2s::TicketLogin &packet)
     {
         if (!beginLogin(connection))
         {
             return;
         }
 
-        m_database.execute([](pqxx::work &work) { return accounts::createGuest(work); },
-                           [this, connection](std::optional<std::pair<accounts::Account, std::string>> created) {
-                               if (!created)
+        m_database.execute([ticket = packet.ticket](pqxx::work &work) { return accounts::redeemTicket(work, ticket); },
+                           [this, connection](std::optional<std::optional<accounts::Account>> account) {
+                               if (!account)
                                {
-                                   finishLogin(connection, LoginResult::Unavailable, {}, "");
-                                   return;
+                                   finishLogin(connection, LoginResult::Unavailable, {});
                                }
-
-                               finishLogin(connection, LoginResult::Ok, loggedIn(std::move(created->first)),
-                                           std::move(created->second));
+                               else if (!*account)
+                               {
+                                   finishLogin(connection, LoginResult::InvalidTicket, {});
+                               }
+                               else
+                               {
+                                   finishLogin(connection, LoginResult::Ok, loggedIn(std::move(**account)));
+                               }
                            });
     }
 
-    void EngineServer::handleTokenLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                                        const c2s::TokenLogin &packet)
-    {
-        if (!beginLogin(connection))
-        {
-            return;
-        }
-
-        m_database.execute(
-            [token = packet.loginToken](pqxx::work &work) { return accounts::loginWithToken(work, token); },
-            [this, connection](std::optional<std::optional<accounts::Account>> account) {
-                if (!account)
-                {
-                    finishLogin(connection, LoginResult::Unavailable, {}, "");
-                }
-                else if (!*account)
-                {
-                    finishLogin(connection, LoginResult::InvalidToken, {}, "");
-                }
-                else
-                {
-                    // 같은 토큰을 계속 쓰므로 새로 주지 않음
-                    finishLogin(connection, LoginResult::Ok, loggedIn(std::move(**account)), "");
-                }
-            });
-    }
-
-    void EngineServer::handleSocialLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                                         const c2s::SocialLogin &packet)
-    {
-        // 소셜 로그인 방식을 늘리면 여기서 그 검증기로 나눔
-        if (packet.provider != AuthProvider::Google || !m_google)
-        {
-            connection->send(s2c::LoginResult(LoginResult::Unavailable));
-            return;
-        }
-
-        if (!beginLogin(connection))
-        {
-            return;
-        }
-
-        m_google->verify(packet.credential, [this, connection](GoogleIdTokenResult result) {
-            switch (result.status)
-            {
-                case GoogleIdTokenStatus::Valid:
-                    loginWithSocialSubject(connection, AuthProvider::Google, std::move(result.subject));
-                    return;
-                case GoogleIdTokenStatus::Invalid:
-                    realtimenet::logInfo(connection->getAddress(), " sent an invalid Google token: ", result.error);
-                    finishLogin(connection, LoginResult::InvalidToken, {}, "");
-                    return;
-                case GoogleIdTokenStatus::Unavailable:
-                    finishLogin(connection, LoginResult::Unavailable, {}, "");
-                    return;
-            }
-        });
-    }
-
-    void EngineServer::loginWithSocialSubject(const std::shared_ptr<realtimenet::Connection> &connection,
-                                              AuthProvider provider, std::string subject)
-    {
-        // 처음 보는 소셜 계정이면 새 계정을 만듦. 이 기기에서 다음에 쓸 로그인 토큰을 새로 줌
-        m_database.execute(
-            [provider, subject = std::move(subject)](pqxx::work &work) {
-                std::optional<accounts::Account> found = accounts::login(work, provider, subject);
-                accounts::Account account = found ? *found : accounts::create(work, provider, subject);
-                std::string token = accounts::issueToken(work, account.userId);
-                return std::pair{std::move(account), std::move(token)};
-            },
-            [this, connection](std::optional<std::pair<accounts::Account, std::string>> login) {
-                if (!login)
-                {
-                    finishLogin(connection, LoginResult::Unavailable, {}, "");
-                    return;
-                }
-
-                finishLogin(connection, LoginResult::Ok, loggedIn(std::move(login->first)), std::move(login->second));
-            });
-    }
-
     void EngineServer::finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
-                                   LoggedInAccount account, std::string loginToken)
+                                   LoggedInAccount account)
     {
         const UserId userId = account.userId;
 
@@ -274,78 +165,12 @@ namespace metaverse
         m_accounts.emplace(session->getId(), Account{userId});
         m_onlineUserIds.insert(userId);
         realtimenet::logInfo(connection->getAddress(), " logged in as user ", userId);
-        session->send(s2c::LoginResult(userId, account.provider, account.nickname, std::move(loginToken)));
+        session->send(s2c::LoginResult(userId, account.provider, account.nickname));
 
         if (!account.nickname.empty())
         {
             enter(session, userId, std::move(account.nickname));
         }
-    }
-
-    void EngineServer::handleLinkAccount(const std::shared_ptr<realtimenet::Session> &session,
-                                         const c2s::LinkAccount &packet)
-    {
-        const auto account = m_accounts.find(session->getId());
-
-        if (account == m_accounts.end())
-        {
-            session->send(s2c::LinkAccountResult(LinkAccountResult::NotLoggedIn));
-            return;
-        }
-
-        if (packet.provider != AuthProvider::Google || !m_google || !m_database.isRunning() ||
-            account->second.linkPending)
-        {
-            session->send(s2c::LinkAccountResult(LinkAccountResult::Unavailable));
-            return;
-        }
-
-        account->second.linkPending = true;
-        const UserId userId = account->second.userId;
-
-        // 결과가 올 때 세션이 끝나 있을 수 있으므로 매번 다시 찾음
-        auto finish = [this, session](LinkAccountResult result) {
-            if (const auto found = m_accounts.find(session->getId()); found != m_accounts.end())
-            {
-                found->second.linkPending = false;
-                session->send(s2c::LinkAccountResult(result));
-            }
-        };
-
-        m_google->verify(packet.credential, [this, userId, finish](GoogleIdTokenResult verified) {
-            if (verified.status != GoogleIdTokenStatus::Valid)
-            {
-                finish(verified.status == GoogleIdTokenStatus::Invalid ? LinkAccountResult::InvalidToken
-                                                                       : LinkAccountResult::Unavailable);
-                return;
-            }
-
-            m_database.execute(
-                [userId, subject = std::move(verified.subject)](pqxx::work &work) {
-                    return accounts::convertGuest(work, userId, AuthProvider::Google, subject);
-                },
-                [finish, userId](std::optional<accounts::ConvertOutcome> outcome) {
-                    if (!outcome)
-                    {
-                        finish(LinkAccountResult::Unavailable);
-                        return;
-                    }
-
-                    switch (*outcome)
-                    {
-                        case accounts::ConvertOutcome::Converted:
-                            realtimenet::logInfo("User ", userId, " switched from guest to Google login");
-                            finish(LinkAccountResult::Ok);
-                            return;
-                        case accounts::ConvertOutcome::NotGuest:
-                            finish(LinkAccountResult::NotGuest);
-                            return;
-                        case accounts::ConvertOutcome::InUse:
-                            finish(LinkAccountResult::AccountInUse);
-                            return;
-                    }
-                });
-        });
     }
 
     void EngineServer::handleSetNickname(const std::shared_ptr<realtimenet::Session> &session,

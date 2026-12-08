@@ -16,12 +16,10 @@
 
 namespace metaverse
 {
-    class GoogleIdTokenVerifier;
-    struct GoogleIdTokenResult;
-
-    // 엔진 서버. 게스트, 소셜(구글), 로그인 토큰 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를 만들어
-    // 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함 게임 규칙은
-    // 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두 네트워크 스레드에서 호출
+    // 엔진 서버. 로그인 서버(metaverse_login)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를
+    // 만들어 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함 게임
+    // 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두 네트워크
+    // 스레드에서 호출
     class EngineServer final : public realtimenet::Server
     {
     public:
@@ -46,13 +44,6 @@ namespace metaverse
         {
             return m_database.start(std::move(connectionString));
         }
-
-        // 구글 로그인을 쓰면 run() 전에 호출. clientId는 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
-        // 부르지 않으면 구글 로그인과 연동은 Unavailable로 거절함
-        void enableGoogleLogin(std::string clientId);
-
-        // 테스트용. 구글에서 받지 않고 주어진 공개 키(JWKS JSON)로 검증함
-        void enableGoogleLoginWithKeys(std::string clientId, std::string keysJson);
 
         // 입장한(닉네임을 정한) 사용자에게서만 받는 패킷. Cartridge::onLoad()에서 등록함
         // handler(const std::shared_ptr<User>&, const T&)
@@ -109,22 +100,12 @@ namespace metaverse
         // 로그인 요청을 받아 둠. 이미 로그인했거나 처리 중이면 결과를 보내고 false
         bool beginLogin(const std::shared_ptr<realtimenet::Connection> &connection);
 
-        void handleGuestLogin(const std::shared_ptr<realtimenet::Connection> &connection);
+        void handleTicketLogin(const std::shared_ptr<realtimenet::Connection> &connection,
+                               const c2s::TicketLogin &packet);
 
-        void handleTokenLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                              const c2s::TokenLogin &packet);
-
-        void handleSocialLogin(const std::shared_ptr<realtimenet::Connection> &connection,
-                               const c2s::SocialLogin &packet);
-
-        void loginWithSocialSubject(const std::shared_ptr<realtimenet::Connection> &connection, AuthProvider provider,
-                                    std::string subject);
-
-        // DB 작업이 끝난 뒤. result가 Ok가 아니면 실패를 알림. loginToken은 새로 줄 때만 채움
+        // DB 작업이 끝난 뒤. result가 Ok가 아니면 실패를 알림
         void finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
-                         LoggedInAccount account, std::string loginToken);
-
-        void handleLinkAccount(const std::shared_ptr<realtimenet::Session> &session, const c2s::LinkAccount &packet);
+                         LoggedInAccount account);
 
         void handleSetNickname(const std::shared_ptr<realtimenet::Session> &session, const c2s::SetNickname &packet);
 
@@ -138,7 +119,6 @@ namespace metaverse
             UserId userId = 0;
             bool entered = false;
             bool nicknamePending = false;
-            bool linkPending = false;
         };
 
         // DB 작업과 핸들러가 카트리지를 쓰므로 가장 먼저 만들고 가장 나중에 없앰
@@ -147,9 +127,8 @@ namespace metaverse
         std::unordered_map<User::SessionId, Account> m_accounts;
         // 접속 중인 계정. 같은 계정으로 두 번 로그인하지 못하게 함
         std::unordered_set<UserId> m_onlineUserIds;
-        // DB나 구글 검증을 기다리는 로그인. 결과가 올 때까지 연결을 붙잡아 둠
+        // DB를 기다리는 로그인. 결과가 올 때까지 연결을 붙잡아 둠
         std::unordered_set<std::shared_ptr<realtimenet::Connection>> m_pendingLogins;
         Database m_database{[this](std::function<void()> task) { post(std::move(task)); }};
-        std::unique_ptr<GoogleIdTokenVerifier> m_google;
     };
 } // namespace metaverse

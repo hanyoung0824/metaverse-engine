@@ -1,31 +1,26 @@
 // 엔진 패킷. 서버의 protocol/include/metaverse/protocol/EngineProtocol.hpp, EnginePackets.hpp와 같아야 함
 //
 // 로그인 흐름
-//   1. 처음: GuestLogin(새 게스트) 또는 SocialLogin(구글 등) → LoginResult (userId, 방식, 닉네임, 로그인 토큰)
-//      다음부터: 보관한 로그인 토큰으로 TokenLogin → LoginResult (로그인 토큰은 비어 있음, 그대로 계속 씀)
+//   0. 로그인(게스트, 구글)과 계정 연동은 로그인 서버(HTTP, auth.ts의 AuthClient)가 맡음. 거기서 입장권을 받아 옴
+//   1. TicketLogin(입장권) → LoginResult (userId, 로그인 방식, 닉네임)
 //   2. 닉네임이 비어 있으면 SetNickname → SetNicknameResult
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
-//   로그인한 뒤 게스트라면 LinkAccount로 소셜 계정으로 바꿀 수 있음 (계정 하나에 로그인 수단 하나)
 
-import { definePacket, PacketError, type PacketReader, type PacketWriter } from './packet.js';
+import { definePacket, PacketError } from './packet.js';
 
 // realtime-net의 firstAppPacketId(1)부터
 export enum EnginePacketId {
-    C2S_GuestLogin = 1,
-    C2S_SocialLogin = 2,
-    C2S_TokenLogin = 3,
-    S2C_LoginResult = 4,
-    C2S_LinkAccount = 5,
-    S2C_LinkAccountResult = 6,
-    C2S_SetNickname = 7,
-    S2C_SetNicknameResult = 8,
+    C2S_TicketLogin = 1,
+    S2C_LoginResult = 2,
+    C2S_SetNickname = 3,
+    S2C_SetNicknameResult = 4,
 }
 
 // 콘텐츠 패킷 id는 이 값부터 사용
 export const firstContentPacketId = 64;
 
 // 엔진 패킷 형식이나 의미를 바꾸면 서버와 함께 올림
-export const engineProtocolVersion = 3;
+export const engineProtocolVersion = 4;
 
 // 서버에 보내는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
 export function makeProtocolVersion(contentProtocolVersion: number): number {
@@ -53,26 +48,15 @@ export function isSocialProvider(provider: AuthProvider): boolean {
     return provider === AuthProvider.Google;
 }
 
-// 로그인 토큰: 로그인에 성공하면 서버가 주는 비밀 값. 보관했다가 다음에 TokenLogin으로 보냄. 게스트는 이것이 유일한 열쇠
-// 소셜 자격 증명: 소셜 로그인으로 받은 값. 구글은 ID 토큰(JWT)
-export const maxLoginTokenBytes = 64;
-export const maxSocialCredentialBytes = 3072;
+// 입장권: 로그인 서버가 주는 일회용 비밀 값. 잠깐(기본 1분)만 쓸 수 있음
+export const maxTicketBytes = 64;
 
 export enum LoginResult {
     Ok = 0,
-    InvalidToken = 1, // 모르는 로그인 토큰이거나 검증에 실패한 소셜 자격 증명
+    InvalidTicket = 1, // 모르는 입장권이거나 이미 썼거나 기한이 지남
     AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
     AccountInUse = 3, // 같은 계정이 다른 연결로 접속해 있음
-    Unavailable = 4, // DB나 그 소셜 로그인 설정이 없거나 잠시 쓸 수 없음
-}
-
-export enum LinkAccountResult {
-    Ok = 0,
-    InvalidToken = 1,
-    NotLoggedIn = 2,
-    NotGuest = 3, // 게스트 계정이 아님 (이미 소셜 계정)
-    AccountInUse = 4, // 그 소셜 계정으로 이미 다른 계정이 있음
-    Unavailable = 5,
+    Unavailable = 4, // DB가 없거나 잠시 쓸 수 없음
 }
 
 export enum SetNicknameResult {
@@ -134,40 +118,11 @@ function checkLength(value: string, maxBytes: number, name: string): string {
     return value;
 }
 
-// 새 게스트 계정을 만들어 로그인. 결과의 로그인 토큰을 잃으면 그 게스트 계정에는 다시 들어올 수 없음
-export const GuestLogin = definePacket<Record<string, never>>('GuestLogin', EnginePacketId.C2S_GuestLogin, {
-    read: () => ({}),
-    write: () => {},
+// 로그인 서버에서 받은 입장권으로 로그인
+export const TicketLogin = definePacket<{ ticket: string }>('TicketLogin', EnginePacketId.C2S_TicketLogin, {
+    read: (reader) => ({ ticket: checkLength(reader.readString(), maxTicketBytes, 'ticket') }),
+    write: (writer, packet) => writer.writeString(packet.ticket),
 });
-
-export interface SocialCredential {
-    provider: AuthProvider;
-    // 구글은 ID 토큰(JWT)
-    credential: string;
-}
-
-const socialCredential = {
-    read: (reader: PacketReader): SocialCredential => ({
-        provider: reader.readUInt16(),
-        credential: checkLength(reader.readString(), maxSocialCredentialBytes, 'credential'),
-    }),
-    write: (writer: PacketWriter, packet: SocialCredential) => {
-        writer.writeUInt16(packet.provider);
-        writer.writeString(packet.credential);
-    },
-};
-
-// 소셜 로그인으로 받은 자격 증명으로 로그인. 처음 보는 소셜 계정이면 새 계정을 만듦
-export const SocialLogin = definePacket<SocialCredential>('SocialLogin', EnginePacketId.C2S_SocialLogin, socialCredential);
-
-// 전에 받아 보관한 로그인 토큰으로 로그인
-export const TokenLogin = definePacket<{ loginToken: string }>('TokenLogin', EnginePacketId.C2S_TokenLogin, {
-    read: (reader) => ({ loginToken: checkLength(reader.readString(), maxLoginTokenBytes, 'login token') }),
-    write: (writer, packet) => writer.writeString(packet.loginToken),
-});
-
-// 게스트 계정을 소셜 계정으로 바꿈. 그 뒤로는 그 소셜 로그인으로 같은 계정에 들어오고, 보관한 로그인 토큰도 그대로 씀
-export const LinkAccount = definePacket<SocialCredential>('LinkAccount', EnginePacketId.C2S_LinkAccount, socialCredential);
 
 // 로그인한 뒤 닉네임이 없을 때 한 번 정함
 export const SetNickname = definePacket<{ nickname: string }>('SetNickname', EnginePacketId.C2S_SetNickname, {
@@ -183,8 +138,6 @@ export interface LoginResultPacket {
     provider: AuthProvider;
     // 정해 둔 닉네임. 비어 있으면 SetNickname으로 정해야 입장함
     nickname: string;
-    // GuestLogin, SocialLogin일 때만 새로 줌. 보관해 두었다가 다음에 TokenLogin으로 보냄
-    loginToken: string;
 }
 
 export const LoginResultPacket = definePacket<LoginResultPacket>('LoginResult', EnginePacketId.S2C_LoginResult, {
@@ -193,25 +146,14 @@ export const LoginResultPacket = definePacket<LoginResultPacket>('LoginResult', 
         userId: reader.readUInt64(),
         provider: reader.readUInt16(),
         nickname: checkLength(reader.readString(), maxNicknameBytes, 'nickname'),
-        loginToken: checkLength(reader.readString(), maxLoginTokenBytes, 'login token'),
     }),
     write: (writer, packet) => {
         writer.writeUInt16(packet.result);
         writer.writeUInt64(packet.userId);
         writer.writeUInt16(packet.provider);
         writer.writeString(packet.nickname);
-        writer.writeString(packet.loginToken);
     },
 });
-
-export const LinkAccountResultPacket = definePacket<{ result: LinkAccountResult }>(
-    'LinkAccountResult',
-    EnginePacketId.S2C_LinkAccountResult,
-    {
-        read: (reader) => ({ result: enumValue(reader.readUInt16(), LinkAccountResult.Unavailable, 'link result') }),
-        write: (writer, packet) => writer.writeUInt16(packet.result),
-    },
-);
 
 export interface SetNicknameResultPacket {
     result: SetNicknameResult;

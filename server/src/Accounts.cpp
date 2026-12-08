@@ -41,22 +41,52 @@ namespace metaverse::accounts
         return {account, std::move(token)};
     }
 
-    std::optional<Account> loginWithToken(pqxx::work &work, std::string_view token)
+    namespace
+    {
+        Account accountOf(const pqxx::row &row)
+        {
+            return Account{row[0].as<UserId>(), static_cast<Provider>(row[1].as<std::int16_t>()),
+                           row[2].as<std::string>()};
+        }
+    } // namespace
+
+    std::optional<Account> findByToken(pqxx::work &work, std::string_view token)
     {
         const pqxx::result rows =
             work.exec("WITH used AS (UPDATE login_tokens SET last_used = now() WHERE token_hash = $1 "
                       "RETURNING account_id) "
-                      "UPDATE accounts SET last_login = now() FROM used WHERE accounts.account_id = used.account_id "
-                      "RETURNING accounts.account_id, provider, coalesce(nickname, '')",
+                      "SELECT accounts.account_id, provider, coalesce(nickname, '') FROM accounts JOIN used "
+                      "ON accounts.account_id = used.account_id",
                       pqxx::params{hashToken(token)});
 
-        if (rows.empty())
-        {
-            return std::nullopt;
-        }
+        return rows.empty() ? std::nullopt : std::optional(accountOf(rows[0]));
+    }
 
-        return Account{rows[0][0].as<UserId>(), static_cast<Provider>(rows[0][1].as<std::int16_t>()),
-                       rows[0][2].as<std::string>()};
+    void revokeToken(pqxx::work &work, std::string_view token)
+    {
+        work.exec("DELETE FROM login_tokens WHERE token_hash = $1", pqxx::params{hashToken(token)});
+    }
+
+    std::string issueTicket(pqxx::work &work, UserId userId, std::chrono::seconds lifetime)
+    {
+        work.exec("DELETE FROM login_tickets WHERE expires_at < now()");
+        std::string ticket = makeToken();
+        work.exec("INSERT INTO login_tickets (ticket_hash, account_id, expires_at) "
+                  "VALUES ($1, $2, now() + make_interval(secs => $3))",
+                  pqxx::params{hashToken(ticket), userId, static_cast<double>(lifetime.count())});
+        return ticket;
+    }
+
+    std::optional<Account> redeemTicket(pqxx::work &work, std::string_view ticket)
+    {
+        const pqxx::result rows =
+            work.exec("WITH used AS (DELETE FROM login_tickets WHERE ticket_hash = $1 AND expires_at > now() "
+                      "RETURNING account_id) "
+                      "UPDATE accounts SET last_login = now() FROM used WHERE accounts.account_id = used.account_id "
+                      "RETURNING accounts.account_id, provider, coalesce(nickname, '')",
+                      pqxx::params{hashToken(ticket)});
+
+        return rows.empty() ? std::nullopt : std::optional(accountOf(rows[0]));
     }
 
     std::string issueToken(pqxx::work &work, UserId userId)

@@ -1,0 +1,10 @@
+# METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+find_package(OpenSSL REQUIRED)
+add_executable(metaverse_login_tests LoginServerTests.cpp)
+target_include_directories(metaverse_login_tests PRIVATE ${PROJECT_SOURCE_DIR}/server/src ${PROJECT_SOURCE_DIR}/server/tests)
+target_link_libraries(metaverse_login_tests PRIVATE metaverse_login_core OpenSSL::Crypto)
+if(MSVC)
+	target_compile_options(metaverse_login_tests PRIVATE /utf-8)
+endif()
+add_test(NAME metaverse_login_tests COMMAND metaverse_login_tests)
+set_tests_properties(metaverse_login_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)

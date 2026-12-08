@@ -70,26 +70,17 @@ namespace
 
     void loginRoundTrip()
     {
-        roundTrip(metaverse::c2s::GuestLogin());
-        CHECK(roundTrip(metaverse::c2s::TokenLogin("token")).loginToken == "token");
-        CHECK(!metaverse::c2s::TokenLogin("").validate());
-        CHECK(!metaverse::c2s::TokenLogin(std::string(metaverse::maxLoginTokenBytes + 1, 'x')).validate());
-
-        const auto social = roundTrip(metaverse::c2s::SocialLogin(metaverse::AuthProvider::Google, "a.b.c"));
-        CHECK(social.provider == metaverse::AuthProvider::Google && social.credential == "a.b.c");
-        CHECK(!metaverse::c2s::SocialLogin(metaverse::AuthProvider::Google, "").validate());
-        // 게스트나 모르는 방식은 소셜 로그인이 아님
-        CHECK(!metaverse::c2s::SocialLogin(metaverse::AuthProvider::Guest, "a.b.c").validate());
-        CHECK(!metaverse::c2s::LinkAccount(static_cast<metaverse::AuthProvider>(99), "a.b.c").validate());
-        CHECK(roundTrip(metaverse::c2s::LinkAccount(metaverse::AuthProvider::Google, "x.y.z")).credential == "x.y.z");
+        CHECK(roundTrip(metaverse::c2s::TicketLogin("ticket")).ticket == "ticket");
+        CHECK(!metaverse::c2s::TicketLogin("").validate());
+        CHECK(!metaverse::c2s::TicketLogin(std::string(metaverse::maxTicketBytes + 1, 'x')).validate());
         CHECK(!metaverse::c2s::SetNickname(std::string(metaverse::maxNicknameBytes + 1, 'x')).validate());
 
-        const auto result = roundTrip(
-            metaverse::s2c::LoginResult(0x1234567890ABCDEFull, metaverse::AuthProvider::Google, "왓슨", "secret"));
+        const auto result =
+            roundTrip(metaverse::s2c::LoginResult(0x1234567890ABCDEFull, metaverse::AuthProvider::Google, "왓슨"));
         CHECK(result.result == metaverse::LoginResult::Ok);
         CHECK(result.userId == 0x1234567890ABCDEFull);
         CHECK(result.provider == metaverse::AuthProvider::Google);
-        CHECK(result.nickname == "왓슨" && result.loginToken == "secret");
+        CHECK(result.nickname == "왓슨");
 
         metaverse::s2c::LoginResult failed(metaverse::LoginResult::AccountInUse);
         CHECK(failed.validate());
@@ -98,8 +89,6 @@ namespace
 
         CHECK(roundTrip(metaverse::s2c::SetNicknameResult(metaverse::SetNicknameResult::Ok, "홈즈")).nickname ==
               "홈즈");
-        CHECK(roundTrip(metaverse::s2c::LinkAccountResult(metaverse::LinkAccountResult::NotGuest)).result ==
-              metaverse::LinkAccountResult::NotGuest);
     }
 } // namespace
 

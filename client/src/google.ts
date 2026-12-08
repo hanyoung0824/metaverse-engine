@@ -70,25 +70,3 @@ export async function renderGoogleButton(
 
     google.accounts.id.renderButton(parent, { type: 'standard', theme: 'outline', size: 'large', ...options });
 }
-
-export interface GoogleProfile {
-    email: string;
-    name: string;
-}
-
-// 화면에 보여 줄 계정 정보를 ID 토큰에서 꺼냄. 서명은 검사하지 않으므로 표시용으로만 씀(검증은 서버가 함)
-export function readGoogleProfile(idToken: string): GoogleProfile {
-    try {
-        const payload = idToken.split('.')[1] ?? '';
-        const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-        const claims = JSON.parse(new TextDecoder().decode(bytes)) as { email?: unknown; name?: unknown };
-
-        return {
-            email: typeof claims.email === 'string' ? claims.email : '',
-            name: typeof claims.name === 'string' ? claims.name : '',
-        };
-    } catch {
-        return { email: '', name: '' };
-    }
-}

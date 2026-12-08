@@ -16,52 +16,80 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── include/metaverse/server/  공개 헤더
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
+login/                  로그인 서버 (C++, HTTP, 실행 파일 metaverse_login). 게스트, 구글 로그인, 계정 연동, 입장권
 cmake/                  metaverse_add_cartridge()
-database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식)
+database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식, 로그인 토큰, 입장권)
 compose.yaml            개발용 PostgreSQL
 client/                 엔진 클라이언트 라이브러리 (TypeScript, @metaverse/client)
 ```
 
 현재 서버에 있는 것:
-- `EngineServer`: 게스트, 구글 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 `User`를 만들어 입장시킴. 게임 규칙은 끼운 `Cartridge`에 맡김
+- `EngineServer`: 로그인 서버가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 `User`를 만들어 입장시킴. 게임 규칙은 끼운 `Cartridge`에 맡김
 - `Cartridge`: 콘텐츠가 구현하는 인터페이스. 패킷 등록과 입장, 퇴장 훅
 - `Database`: PostgreSQL 작업을 DB 스레드에서 차례로 실행하고, 콜백은 네트워크 스레드에서 실행함
 - `User`(세션에 묶인 입장 사용자, 계정 id `getUserId()`), `UserManager`(입장한 사용자 목록, 닉네임 중복 확인, 브로드캐스트)
 
 ## 로그인
 
-계정은 모든 게임이 같이 쓰는 계정 DB(개발용은 `metaverse_account_dev`)에 있으므로 로그인하려면 `"database": { "account": ... }` 설정이 필요합니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
+로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(개발용은 `metaverse_account_dev`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
+
+- 로그인 서버 `metaverse_login` (HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
+- 게임 서버 `metaverse_server` (WebSocket): 입장권만 확인하고 닉네임, 입장을 처리함. 쿠키나 구글은 모름
+
+```
+브라우저 ──POST /auth/guest, /auth/social──▶ 로그인 서버   쿠키(로그인 토큰) 받음
+브라우저 ──POST /auth/ticket (쿠키)────────▶ 로그인 서버   입장권(1분, 한 번) 받음
+브라우저 ──TicketLogin(입장권)─────────────▶ 게임 서버     LoginResult(userId, 방식, 닉네임)
+```
+
+로그인 서버 API (`login/src/LoginServer.hpp`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
+
+| 요청 | 하는 일 | 응답 |
+|---|---|---|
+| `GET /auth/me` | 쿠키의 계정 | `{ account }`, 없으면 401 `NotLoggedIn` |
+| `POST /auth/guest` | 새 게스트 계정 | `{ account }` + 쿠키 |
+| `POST /auth/social` `{ provider, credential }` | 소셜 로그인. 처음 보는 계정이면 만듦 | `{ account }` + 쿠키, 401 `InvalidCredential` |
+| `POST /auth/link` `{ provider, credential }` | 게스트 계정을 소셜 계정으로 바꿈 | `{ account }`, 409 `NotGuest`, `AccountInUse` |
+| `POST /auth/ticket` | 게임 서버 입장권 | `{ ticket, account }` |
+| `POST /auth/logout` | 쿠키의 로그인 토큰을 지움 | `{}` |
+
+`account`는 `{ "userId": "123", "provider": 0, "nickname": "" }`입니다(provider 0 게스트, 1 구글).
+
+게임 서버 패킷:
 
 | 순서 | 클라이언트 → 서버 | 서버 → 클라이언트 |
 |---|---|---|
-| 1 (처음) | `GuestLogin()` 또는 `SocialLogin(방식, 자격 증명)` | `LoginResult(결과, userId, 방식, 닉네임, 새 로그인 토큰)` |
-| 1 (다음부터) | `TokenLogin(로그인 토큰)` | `LoginResult` (로그인 토큰은 비어 있음) |
+| 1 | `TicketLogin(입장권)` | `LoginResult(결과, userId, 방식, 닉네임)` |
 | 2 | 닉네임이 비어 있으면 `SetNickname(닉네임)` | `SetNicknameResult`. 성공하면 입장 (`onUserEntered`) |
-| 게스트일 때 언제든 | `LinkAccount(방식, 자격 증명)` | `LinkAccountResult` |
 
-- 로그인 토큰: 처음 로그인에 성공하면 서버가 무작위 토큰을 하나 줍니다. 클라이언트가 보관했다가 다음에 `TokenLogin`으로 보내면 다시 로그인하지 않고 같은 계정으로 들어옵니다. 기기마다 하나씩 생기고, DB(`login_tokens`)에는 토큰의 SHA-256만 둡니다
-- 게스트: `GuestLogin`은 늘 새 계정을 만듭니다. 게스트는 로그인 토큰이 유일한 열쇠라 잃으면 그 계정에는 다시 들어올 수 없습니다
-- 소셜: 방식 번호는 `AuthProvider`(0 게스트, 1 구글). 구글은 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
-- 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트로 로그인한 상태에서 `LinkAccount`를 보내면 그 계정이 소셜 계정으로 바뀌어, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 이미 받은 로그인 토큰도 그대로 씁니다. 게스트가 아닌 계정이면 `NotGuest`, 그 소셜 계정으로 이미 다른 계정이 있으면 `AccountInUse`
+- 로그인 토큰: 쿠키 `metaverse_login`에 `HttpOnly; SameSite=Strict; Path=/auth`로 둡니다. 페이지의 JS는 읽지 못합니다. 브라우저마다 하나씩 생기고, DB(`login_tokens`)에는 SHA-256만 둡니다. HTTPS로 서비스하면 설정의 `cookie.secure`를 켭니다
+- 입장권: 무작위 값이고 DB(`login_tickets`)에 해시만 둡니다. 게임 서버가 한 번 쓰면 지우고, 1분이 지나면 쓸 수 없습니다
+- 게스트: 로그인 토큰이 유일한 열쇠라 쿠키를 지우면 그 계정에는 다시 들어올 수 없습니다
+- 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 로그인 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
+- 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트 계정을 연동하면 소셜 계정으로 바뀌고, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 쿠키는 그대로 씁니다
+- CSRF: 쿠키가 `SameSite=Strict`이고 POST는 JSON만 받으므로 다른 사이트에서 요청을 보낼 수 없습니다
 - 같은 계정은 한 번에 한 연결만 (`AccountInUse`). 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
+- 페이지와 로그인 서버는 같은 출처여야 쿠키가 따라갑니다. 개발 중에는 Vite가 `/auth`를 로그인 서버로, `/ws`를 게임 서버로 넘기고, 운영에서는 앞의 프록시(nginx 등)가 같은 일을 합니다
 
 ## 클라이언트 라이브러리
 
 `client/`는 브라우저 게임 클라이언트가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없고, 게임 클라이언트는 카트리지 저장소에 둡니다.
 npm에 올리지 않고, 게임 클라이언트가 `"@metaverse/client": "file:../../metaverse-engine/client"`로 옆 폴더의 TS 소스를 그대로 가져갑니다.
 
-- `EngineClient`: 접속, 게스트, 소셜(구글), 로그인 토큰 로그인, 계정 연동, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
+- `AuthClient`: 로그인 서버 API. 게스트, 구글 로그인, 계정 연동, 로그아웃, 입장권. 쿠키는 브라우저가 들고 다님
+- `EngineClient`: 게임 서버 접속, 입장권 로그인, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
 - `Connection`: realtime-net 규칙 그대로. ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
 - `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, uint64는 bigint, 문자열은 UTF-8)
-- `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김. `readGoogleProfile()`은 화면에 보여 줄 이메일을 꺼냄
+- `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김
 
 ```ts
+const auth = new AuthClient(); // 같은 출처의 /auth
 const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVersion: 1 });
 client.onEntered = (user) => console.log(`${user.nickname} 입장`);
 await client.connect();
-const login = saved ? await client.loginWithToken(saved) : await client.loginAsGuest();
-if (login.loginToken) save(login.loginToken);
+if (!(await auth.me())) await auth.loginAsGuest(); // 또는 auth.loginWithGoogle(idToken)
+const login = await client.loginWithTicket(await auth.ticket());
 if (!login.nickname) await client.setNickname('셜록');
 ```
 
@@ -72,8 +100,8 @@ cd client
 npm install
 npm run check
 npm test
-# 실제 서버로 로그인 흐름까지 (DB가 켜진 hello-cartridge 서버를 띄운 뒤)
-METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 npm test
+# 실제 서버로 로그인 흐름까지 (DB가 켜진 게임 서버와 로그인 서버를 띄운 뒤)
+METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 METAVERSE_TEST_LOGIN_URL=http://127.0.0.1:8080 npm test
 ```
 
 ## 카트리지 만들기
@@ -165,8 +193,6 @@ m_engine->getAccountDatabase().execute(
 	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가)
 	// 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
 	"database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },
-	// 있으면 구글 로그인과 연동을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
-	"auth": { "google": { "clientId": "....apps.googleusercontent.com" } },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
 	"network": { "transport": "websocket" },
 	// 빼면 콘솔에 info부터. "network"는 realtime-net, "app"은 엔진과 카트리지 로그
@@ -181,6 +207,7 @@ m_engine->getAccountDatabase().execute(
 | `hello-cartridge/server/server-config.jsonc` | hello 서버 (개발용 DB 연결) |
 | `hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
 | `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
+| `metaverse-engine/login/login-config.jsonc` | 로그인 서버 (포트 8080, 개발용 DB, 구글 client ID). 빌드하면 `metaverse_login` 옆으로 복사 |
 
 ## 받기
 
@@ -205,7 +232,7 @@ docker compose up -d
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse_dev -d metaverse_account_dev < database/migrations/<파일>.sql
 ```
 
-로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 기기마다 받은 로그인 토큰의 해시입니다.
+로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 브라우저마다 받은 로그인 토큰의 해시, `login_tickets`는 아직 쓰지 않은 입장권의 해시입니다.
 
 ## 빌드
 
@@ -219,6 +246,13 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
+
+개발 중에 띄우는 것 (빌드 폴더에서):
+
+```
+./metaverse_login                                                # 로그인 서버, 127.0.0.1:8080
+./metaverse_server cartridges/marmalade-street/server-config.jsonc   # 게임 서버, 12345
+```
 
 ## 기술
 

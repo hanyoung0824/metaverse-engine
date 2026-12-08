@@ -11,12 +11,8 @@ namespace metaverse
     // 엔진이 쓰는 패킷 id. 콘텐츠 패킷은 firstContentPacketId부터 사용
     enum class EnginePacketId : std::uint16_t
     {
-        C2S_GuestLogin = realtimenet::firstAppPacketId,
-        C2S_SocialLogin,
-        C2S_TokenLogin,
+        C2S_TicketLogin = realtimenet::firstAppPacketId,
         S2C_LoginResult,
-        C2S_LinkAccount,
-        S2C_LinkAccountResult,
         C2S_SetNickname,
         S2C_SetNicknameResult,
     };
@@ -24,7 +20,7 @@ namespace metaverse
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 3;
+    constexpr std::uint8_t engineProtocolVersion = 4;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음
@@ -56,29 +52,17 @@ namespace metaverse
         return provider == AuthProvider::Google;
     }
 
-    // 로그인 토큰: 로그인에 성공하면 서버가 주는 비밀 값(무작위 32바이트, base64url). 클라이언트가 보관했다가
-    //   다음에 TokenLogin으로 보내면 다시 로그인하지 않고 같은 계정으로 들어옴. 게스트는 이것이 유일한 열쇠
-    // 소셜 자격 증명: 클라이언트가 소셜 로그인으로 받은 값. 구글은 ID 토큰(JWT, 1~2KB)
-    constexpr std::size_t maxLoginTokenBytes = 64;
-    constexpr std::size_t maxSocialCredentialBytes = 3072;
+    // 입장권: 로그인 서버(metaverse_login)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트, base64url)
+    // 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함. 잠깐(기본 1분)만 쓸 수 있음
+    constexpr std::size_t maxTicketBytes = 64;
 
     enum class LoginResult : std::uint16_t
     {
         Ok = 0,
-        InvalidToken = 1,    // 모르는 로그인 토큰이거나 검증에 실패한 소셜 자격 증명
+        InvalidTicket = 1,   // 모르는 입장권이거나 이미 썼거나 기한이 지남
         AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
         AccountInUse = 3,    // 같은 계정이 다른 연결로 접속해 있음
-        Unavailable = 4,     // DB나 그 소셜 로그인 설정이 없거나 잠시 쓸 수 없음
-    };
-
-    enum class LinkAccountResult : std::uint16_t
-    {
-        Ok = 0,
-        InvalidToken = 1,
-        NotLoggedIn = 2,
-        NotGuest = 3,     // 게스트 계정이 아님 (이미 소셜 계정)
-        AccountInUse = 4, // 그 소셜 계정으로 이미 다른 계정이 있음
-        Unavailable = 5,
+        Unavailable = 4,     // DB가 없거나 잠시 쓸 수 없음
     };
 
     enum class SetNicknameResult : std::uint16_t

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     UNIQUE (provider, subject)
 );
 
--- 로그인 토큰. 로그인에 성공하면 서버가 하나 만들어 주고, 클라이언트는 다음에 이것으로 바로 로그인함
+-- 로그인 토큰. 로그인 서버가 로그인에 성공한 브라우저에 쿠키로 심고, 다음에 그 쿠키로 바로 로그인함
 -- 기기(브라우저)마다 하나씩 생김. 토큰 자체는 저장하지 않으므로 DB가 새어도 이것으로 들어올 수 없음
 CREATE TABLE IF NOT EXISTS login_tokens (
     token_hash  TEXT PRIMARY KEY, -- SHA-256(16진수)
@@ -40,3 +40,10 @@ CREATE TABLE IF NOT EXISTS login_tokens (
 );
 
 CREATE INDEX IF NOT EXISTS login_tokens_account_id ON login_tokens (account_id);
+
+-- 게임 서버 입장권. 로그인 서버가 만들고 게임 서버가 한 번 쓰고 지움. 잠깐만 쓸 수 있음
+CREATE TABLE IF NOT EXISTS login_tickets (
+    ticket_hash  TEXT PRIMARY KEY, -- SHA-256(16진수)
+    account_id   BIGINT NOT NULL REFERENCES accounts (account_id) ON DELETE CASCADE,
+    expires_at   TIMESTAMPTZ NOT NULL
+);

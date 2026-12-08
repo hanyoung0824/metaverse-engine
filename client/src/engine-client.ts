@@ -1,32 +1,24 @@
-// 엔진 서버에 붙는 클라이언트. 연결과 로그인, 닉네임을 맡고, 콘텐츠 패킷은 on()과 send()로 주고받음
+// 엔진(게임) 서버에 붙는 클라이언트. 연결과 입장권 로그인, 닉네임을 맡고, 콘텐츠 패킷은 on()과 send()로 주고받음
 //
 //   const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVersion: 1 });
 //   client.on(Said, (packet) => ...);         // 콘텐츠 패킷 핸들러는 connect() 전에 등록
 //   await client.connect();
-//   const login = saved ? await client.loginWithToken(saved) : await client.loginAsGuest();
-//   if (login.loginToken) save(login.loginToken);              // 다음에 loginWithToken으로 바로 들어옴
+//   const login = await client.loginWithTicket(await auth.ticket());  // 입장권은 로그인 서버(AuthClient)에서 받음
 //   if (!login.nickname) await client.setNickname('봉봉곰');
 //   // onEntered가 불리면 콘텐츠 패킷을 보낼 수 있음
 
 import { Connection, type ConnectionOptions, type DisconnectInfo } from './connection.js';
 import {
     AuthProvider,
-    GuestLogin,
-    isSocialProvider,
     isValidNickname,
-    LinkAccount,
-    LinkAccountResult,
-    LinkAccountResultPacket,
     LoginResult,
     LoginResultPacket,
     makeProtocolVersion,
-    maxLoginTokenBytes,
-    maxSocialCredentialBytes,
+    maxTicketBytes,
     SetNickname,
     SetNicknameResult,
     SetNicknameResultPacket,
-    SocialLogin,
-    TokenLogin,
+    TicketLogin,
 } from './engine-protocol.js';
 import type { PacketType } from './packet.js';
 
@@ -80,16 +72,12 @@ export class EngineClient {
     private nicknameValue = '';
 
     private readonly logins = new PendingQueue<LoginResultPacket>();
-    private readonly links = new PendingQueue<LinkAccountResult>();
     private readonly nicknames = new PendingQueue<SetNicknameResultPacket>();
-    // 응답을 기다리는 연동 요청의 방식. links와 같은 순서
-    private readonly linkProviders: AuthProvider[] = [];
 
     constructor(options: EngineClientOptions) {
         this.connection = new Connection({ ...options, protocolVersion: makeProtocolVersion(options.contentProtocolVersion) });
 
         this.connection.on(LoginResultPacket, (packet) => this.handleLoginResult(packet));
-        this.connection.on(LinkAccountResultPacket, (packet) => this.handleLinkAccountResult(packet.result));
         this.connection.on(SetNicknameResultPacket, (packet) => this.handleSetNicknameResult(packet));
 
         this.connection.onConnected = () => this.onConnected?.();
@@ -141,50 +129,15 @@ export class EngineClient {
         this.connection.close();
     }
 
-    // 새 게스트 계정을 만듦. 결과의 loginToken을 보관해 두었다가 다음에 loginWithToken으로 넘김
-    loginAsGuest(): Promise<LoginResultPacket> {
-        return this.request(this.logins, () => this.connection.send(GuestLogin, {}));
-    }
+    // 로그인 서버(AuthClient.ticket())에서 받은 입장권으로 로그인. 입장권은 한 번만 쓸 수 있음
+    loginWithTicket(ticket: string): Promise<LoginResultPacket> {
+        const size = encoder.encode(ticket).length;
 
-    // 전에 받은 로그인 토큰으로 로그인. 결과의 loginToken은 비어 있고 같은 토큰을 계속 씀
-    loginWithToken(loginToken: string): Promise<LoginResultPacket> {
-        const size = encoder.encode(loginToken).length;
-
-        if (size === 0 || size > maxLoginTokenBytes) {
-            return Promise.resolve(failedLogin(LoginResult.InvalidToken));
+        if (size === 0 || size > maxTicketBytes) {
+            return Promise.resolve(failedLogin(LoginResult.InvalidTicket));
         }
 
-        return this.request(this.logins, () => this.connection.send(TokenLogin, { loginToken }));
-    }
-
-    // 소셜 로그인으로 받은 자격 증명으로 로그인. 결과의 loginToken을 보관함
-    loginWithSocial(provider: AuthProvider, credential: string): Promise<LoginResultPacket> {
-        if (!isSocialCredential(provider, credential)) {
-            return Promise.resolve(failedLogin(LoginResult.InvalidToken));
-        }
-
-        return this.request(this.logins, () => this.connection.send(SocialLogin, { provider, credential }));
-    }
-
-    // idToken은 구글 로그인으로 받은 ID 토큰(JWT)
-    loginWithGoogle(idToken: string): Promise<LoginResultPacket> {
-        return this.loginWithSocial(AuthProvider.Google, idToken);
-    }
-
-    // 게스트 계정을 소셜 계정으로 바꿈. Ok면 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어오고, 보관한 로그인 토큰도 그대로 씀
-    linkAccount(provider: AuthProvider, credential: string): Promise<LinkAccountResult> {
-        if (!isSocialCredential(provider, credential)) {
-            return Promise.resolve(LinkAccountResult.InvalidToken);
-        }
-
-        return this.request(this.links, () => {
-            this.linkProviders.push(provider);
-            this.connection.send(LinkAccount, { provider, credential });
-        });
-    }
-
-    linkGoogle(idToken: string): Promise<LinkAccountResult> {
-        return this.linkAccount(AuthProvider.Google, idToken);
+        return this.request(this.logins, () => this.connection.send(TicketLogin, { ticket }));
     }
 
     // 규칙에 맞지 않으면 보내지 않고 InvalidNickname
@@ -222,16 +175,6 @@ export class EngineClient {
         }
     }
 
-    private handleLinkAccountResult(result: LinkAccountResult): void {
-        // 어느 방식으로 바꿨는지는 요청한 쪽이 앎. 여기서는 게스트가 아니게 된 것만 남김
-        const pending = this.linkProviders.shift();
-
-        if (result === LinkAccountResult.Ok && pending !== undefined) {
-            this.providerValue = pending;
-        }
-
-        this.links.resolve(result);
-    }
 
     private handleSetNicknameResult(packet: SetNicknameResultPacket): void {
         this.nicknames.resolve(packet);
@@ -244,8 +187,6 @@ export class EngineClient {
 
     private rejectPending(error: Error): void {
         this.logins.rejectAll(error);
-        this.links.rejectAll(error);
-        this.linkProviders.length = 0;
         this.nicknames.rejectAll(error);
     }
 
@@ -262,10 +203,5 @@ export class EngineClient {
 }
 
 function failedLogin(result: LoginResult): LoginResultPacket {
-    return { result, userId: 0n, provider: AuthProvider.Guest, nickname: '', loginToken: '' };
-}
-
-function isSocialCredential(provider: AuthProvider, credential: string): boolean {
-    const size = encoder.encode(credential).length;
-    return isSocialProvider(provider) && size > 0 && size <= maxSocialCredentialBytes;
+    return { result, userId: 0n, provider: AuthProvider.Guest, nickname: '' };
 }

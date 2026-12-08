@@ -1,7 +1,7 @@
-// 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 게스트, 구글, 로그인 토큰 로그인, 계정 연동, 닉네임 설정,
-// 로그아웃, 서버 종료를 확인함. 계정은 DB에 있으므로 METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+// 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 입장권 로그인, 닉네임 설정, 로그아웃, 서버 종료를 확인함
+// 입장권은 로그인 서버 대신 DB에 바로 만듦. 계정은 DB에 있으므로 METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
 
-#include "TestJwt.hpp"
+#include "Accounts.hpp"
 #include "metaverse/protocol/EnginePackets.hpp"
 #include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/EngineServer.hpp"
@@ -165,14 +165,9 @@ namespace
         std::vector<std::string> m_events;
     };
 
-    const std::string googleClientId = "test-client.apps.googleusercontent.com";
-
     // 명령줄로 받은 단계를 차례로 실행하고 결과를 한 줄씩 출력함
-    //   guest            새 게스트로 로그인        → login <결과> <userId> <방식> <닉네임 또는 -> <토큰 또는 ->
-    //   token=<토큰>     로그인 토큰으로 로그인
-    //   google=<토큰>    구글 ID 토큰으로 로그인
+    //   ticket=<입장권>  입장권으로 로그인         → login <결과> <userId> <방식> <닉네임 또는 ->
     //   nick=<닉네임>    닉네임 설정              → nick <결과>
-    //   link=<토큰>      구글 계정 연동            → link <결과>
     //   stay             끝까지 하고 서버가 끊을 때까지 남음
     class TestClient : public realtimenet::Client
     {
@@ -183,16 +178,11 @@ namespace
         {
             registerHandler<metaverse::s2c::LoginResult>([this](const metaverse::s2c::LoginResult &packet) {
                 print("login " + std::to_string(static_cast<int>(packet.result)) + ' ' + std::to_string(packet.userId) +
-                      ' ' + std::to_string(static_cast<int>(packet.provider)) + ' ' + orDash(packet.nickname) + ' ' +
-                      orDash(packet.loginToken));
+                      ' ' + std::to_string(static_cast<int>(packet.provider)) + ' ' + orDash(packet.nickname));
                 packet.result == metaverse::LoginResult::Ok ? next() : finish();
             });
             registerHandler<metaverse::s2c::SetNicknameResult>([this](const metaverse::s2c::SetNicknameResult &packet) {
                 print("nick " + std::to_string(static_cast<int>(packet.result)));
-                next();
-            });
-            registerHandler<metaverse::s2c::LinkAccountResult>([this](const metaverse::s2c::LinkAccountResult &packet) {
-                print("link " + std::to_string(static_cast<int>(packet.result)));
                 next();
             });
         }
@@ -236,25 +226,13 @@ namespace
             const std::string name = step.substr(0, equals);
             const std::string value = equals == std::string::npos ? "" : step.substr(equals + 1);
 
-            if (name == "guest")
+            if (name == "ticket")
             {
-                send(metaverse::c2s::GuestLogin());
-            }
-            else if (name == "token")
-            {
-                send(metaverse::c2s::TokenLogin(value));
-            }
-            else if (name == "google")
-            {
-                send(metaverse::c2s::SocialLogin(metaverse::AuthProvider::Google, value));
+                send(metaverse::c2s::TicketLogin(value));
             }
             else if (name == "nick")
             {
                 send(metaverse::c2s::SetNickname(value));
-            }
-            else if (name == "link")
-            {
-                send(metaverse::c2s::LinkAccount(metaverse::AuthProvider::Google, value));
             }
             else if (name == "stay")
             {
@@ -353,7 +331,6 @@ namespace
         std::string userId;
         int provider = -1;
         std::string nickname;
-        std::string loginToken;
     };
 
     // 출력의 login 줄
@@ -363,17 +340,16 @@ namespace
         {
             const auto parts = split(line);
 
-            if (parts.size() == 6 && parts[0] == "login")
+            if (parts.size() == 5 && parts[0] == "login")
             {
-                return Login{std::stoi(parts[1]), parts[2], std::stoi(parts[3]), parts[4] == "-" ? "" : parts[4],
-                             parts[5] == "-" ? "" : parts[5]};
+                return Login{std::stoi(parts[1]), parts[2], std::stoi(parts[3]), parts[4] == "-" ? "" : parts[4]};
             }
         }
 
         return {};
     }
 
-    // 출력에서 이 종류(nick, link)의 결과들
+    // 출력에서 이 종류(nick)의 결과들
     std::vector<int> resultsOf(const std::vector<std::string> &lines, const std::string &kind)
     {
         std::vector<int> results;
@@ -403,6 +379,41 @@ namespace
         return std::to_string(100000 + random() % 900000);
     }
 
+    // 로그인 서버가 하는 일을 대신함. 계정을 만들고 그 계정의 입장권을 줌
+    class Tickets
+    {
+    public:
+        explicit Tickets(const std::string &url) : m_connection(url) {}
+
+        metaverse::UserId newGuest()
+        {
+            pqxx::work work(m_connection);
+            const metaverse::UserId userId = metaverse::accounts::createGuest(work).first.userId;
+            work.commit();
+            return userId;
+        }
+
+        metaverse::UserId newGoogle(const std::string &subject)
+        {
+            pqxx::work work(m_connection);
+            const metaverse::UserId userId =
+                metaverse::accounts::create(work, metaverse::AuthProvider::Google, subject).userId;
+            work.commit();
+            return userId;
+        }
+
+        std::string issue(metaverse::UserId userId, std::chrono::seconds lifetime = std::chrono::seconds(60))
+        {
+            pqxx::work work(m_connection);
+            std::string ticket = metaverse::accounts::issueTicket(work, userId, lifetime);
+            work.commit();
+            return ticket;
+        }
+
+    private:
+        pqxx::connection m_connection;
+    };
+
     int runClientProcess(int argc, char *argv[])
     {
         std::deque<std::string> steps(argv + 3, argv + argc);
@@ -431,47 +442,56 @@ int main(int argc, char *argv[])
     const std::string serverConfig = writeServerConfig().string();
     const std::string clientConfig = writeClientConfig().string();
     const std::string suffix = uniqueSuffix();
-    const testjwt::Signer google("test-key");
+    Tickets tickets(databaseUrl);
 
     auto ownedCartridge = std::make_unique<TestCartridge>();
     TestCartridge &cartridge = *ownedCartridge;
     metaverse::EngineServer server(serverConfig, std::move(ownedCartridge));
     CHECK(cartridge.waitFor("loaded"));
     CHECK(server.startAccountDatabase(databaseUrl));
-    server.enableGoogleLoginWithKeys(googleClientId, nlohmann::json{{"keys", {google.jwk()}}}.dump());
     std::thread serverThread([&] { server.run(); });
 
-    // 새 게스트: 닉네임 없이 로그인하고 로그인 토큰을 받음. 닉네임을 정하면 입장
+    // 새 게스트: 닉네임 없이 로그인함. 닉네임을 정하면 입장
     const std::string holmes = "h" + suffix;
-    const auto first = runClient(exe, clientConfig, {"guest", "nick=" + holmes});
+    const metaverse::UserId holmesId = tickets.newGuest();
+    const std::string firstTicket = tickets.issue(holmesId);
+    const auto first = runClient(exe, clientConfig, {"ticket=" + firstTicket, "nick=" + holmes});
     const Login holmesLogin = loginOf(first);
     CHECK(holmesLogin.result == code(metaverse::LoginResult::Ok));
+    CHECK(holmesLogin.userId == std::to_string(holmesId));
     CHECK(holmesLogin.provider == code(metaverse::AuthProvider::Guest));
     CHECK(holmesLogin.nickname.empty());
-    CHECK(!holmesLogin.loginToken.empty());
     CHECK(resultsOf(first, "nick") == std::vector<int>{code(metaverse::SetNicknameResult::Ok)});
     CHECK(cartridge.waitFor("entered " + holmes + " users=1"));
     CHECK(cartridge.waitFor("left " + holmes + " loggedOut users=0"));
 
-    // 같은 토큰으로 다시: 같은 계정, 정해 둔 닉네임으로 바로 입장. 서버가 멈출 때까지 남음
+    // 입장권은 한 번만, 기한 안에만, 아는 것만 쓸 수 있음
+    CHECK(loginOf(runClient(exe, clientConfig, {"ticket=" + firstTicket})).result ==
+          code(metaverse::LoginResult::InvalidTicket));
+    CHECK(
+        loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(holmesId, std::chrono::seconds(0))})).result ==
+        code(metaverse::LoginResult::InvalidTicket));
+    CHECK(loginOf(runClient(exe, clientConfig, {"ticket=unknown"})).result ==
+          code(metaverse::LoginResult::InvalidTicket));
+
+    // 새 입장권으로 다시: 같은 계정, 정해 둔 닉네임으로 바로 입장. 서버가 멈출 때까지 남음
     std::vector<std::string> holmesStay;
-    std::thread holmesThread(
-        [&] { holmesStay = runClient(exe, clientConfig, {"token=" + holmesLogin.loginToken, "stay"}); });
+    const std::string stayTicket = tickets.issue(holmesId);
+    std::thread holmesThread([&] { holmesStay = runClient(exe, clientConfig, {"ticket=" + stayTicket, "stay"}); });
     CHECK(cartridge.waitFor("entered " + holmes + " users=1", 2));
 
     cartridge.recordFromPost(std::this_thread::get_id());
     CHECK(cartridge.waitFor("posted elsewhere users=1"));
 
-    // 같은 계정은 동시에 한 번만, 모르는 토큰은 거절
-    CHECK(loginOf(runClient(exe, clientConfig, {"token=" + holmesLogin.loginToken})).result ==
+    // 같은 계정은 동시에 한 번만
+    CHECK(loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(holmesId)})).result ==
           code(metaverse::LoginResult::AccountInUse));
-    CHECK(loginOf(runClient(exe, clientConfig, {"token=unknown-token"})).result ==
-          code(metaverse::LoginResult::InvalidToken));
 
     // 닉네임 규칙, 접속 중인 사람과 중복, 한 번만 정함
     const std::string watson = "w" + suffix;
-    const auto nicknames = runClient(
-        exe, clientConfig, {"guest", "nick= bad", "nick=" + holmes, "nick=" + watson, "nick=" + watson + "x"});
+    const auto nicknames = runClient(exe, clientConfig,
+                                     {"ticket=" + tickets.issue(tickets.newGuest()), "nick= bad", "nick=" + holmes,
+                                      "nick=" + watson, "nick=" + watson + "x"});
     CHECK(resultsOf(nicknames, "nick") ==
           (std::vector<int>{code(metaverse::SetNicknameResult::InvalidNickname),
                             code(metaverse::SetNicknameResult::NicknameTaken), code(metaverse::SetNicknameResult::Ok),
@@ -480,48 +500,14 @@ int main(int argc, char *argv[])
     CHECK(cartridge.waitFor("left " + watson + " loggedOut users=1"));
 
     // 접속하지 않은 계정의 닉네임과 중복은 DB가 막음
-    CHECK(resultsOf(runClient(exe, clientConfig, {"guest", "nick=" + watson}), "nick") ==
-          std::vector<int>{code(metaverse::SetNicknameResult::NicknameTaken)});
+    CHECK(resultsOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(tickets.newGuest()), "nick=" + watson}),
+                    "nick") == std::vector<int>{code(metaverse::SetNicknameResult::NicknameTaken)});
 
-    // 구글 로그인: 처음이면 새 계정, 다시 하면 같은 계정. 로그인할 때마다 그 기기용 로그인 토큰을 줌
-    const std::string googleToken = google.sign(testjwt::googlePayload(googleClientId, "google-" + suffix));
-    const Login googleFirst = loginOf(runClient(exe, clientConfig, {"google=" + googleToken}));
-    CHECK(googleFirst.result == code(metaverse::LoginResult::Ok));
-    CHECK(googleFirst.provider == code(metaverse::AuthProvider::Google));
-    CHECK(!googleFirst.loginToken.empty());
-    const Login googleAgain = loginOf(runClient(exe, clientConfig, {"google=" + googleToken}));
-    CHECK(googleAgain.userId == googleFirst.userId);
-    CHECK(googleAgain.loginToken != googleFirst.loginToken);
-
-    // 로그인 토큰으로 다시: 같은 계정, 토큰은 새로 주지 않음
-    const Login googleByToken = loginOf(runClient(exe, clientConfig, {"token=" + googleFirst.loginToken}));
-    CHECK(googleByToken.userId == googleFirst.userId);
-    CHECK(googleByToken.provider == code(metaverse::AuthProvider::Google));
-    CHECK(googleByToken.loginToken.empty());
-
-    nlohmann::json otherAudience = testjwt::googlePayload("someone-else", "google-" + suffix);
-    CHECK(loginOf(runClient(exe, clientConfig, {"google=" + google.sign(otherAudience)})).result ==
-          code(metaverse::LoginResult::InvalidToken));
-
-    // 게스트에 구글 연동: 게스트 계정이 구글 계정으로 바뀜. 그 뒤 구글 로그인도, 전에 받은 로그인 토큰도 이 계정으로
-    // 들어옴. 다시 연동하거나(이미 게스트가 아님) 남의 구글 계정이면 거절
-    const std::string linkedToken = google.sign(testjwt::googlePayload(googleClientId, "linked-" + suffix));
-    const auto linking =
-        runClient(exe, clientConfig,
-                  {"guest", "link=" + google.sign(otherAudience), "link=" + linkedToken, "link=" + linkedToken});
-    const Login guest = loginOf(linking);
-    CHECK(resultsOf(linking, "link") ==
-          (std::vector<int>{code(metaverse::LinkAccountResult::InvalidToken), code(metaverse::LinkAccountResult::Ok),
-                            code(metaverse::LinkAccountResult::NotGuest)}));
-    CHECK(loginOf(runClient(exe, clientConfig, {"google=" + linkedToken})).userId == guest.userId);
-    const Login linkedByToken = loginOf(runClient(exe, clientConfig, {"token=" + guest.loginToken}));
-    CHECK(linkedByToken.userId == guest.userId);
-    CHECK(linkedByToken.provider == code(metaverse::AuthProvider::Google));
-    // 구글로 만든 계정은 게스트가 아니므로 다른 구글 계정으로 바꾸지 못함
-    CHECK(resultsOf(runClient(exe, clientConfig, {"google=" + googleToken, "link=" + linkedToken}), "link") ==
-          std::vector<int>{code(metaverse::LinkAccountResult::NotGuest)});
-    CHECK(resultsOf(runClient(exe, clientConfig, {"guest", "link=" + linkedToken}), "link") ==
-          std::vector<int>{code(metaverse::LinkAccountResult::AccountInUse)});
+    // 소셜 계정은 로그인 방식을 알려 줌
+    const metaverse::UserId googleId = tickets.newGoogle("engine-google-" + suffix);
+    const Login googleLogin = loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(googleId)}));
+    CHECK(googleLogin.userId == std::to_string(googleId));
+    CHECK(googleLogin.provider == code(metaverse::AuthProvider::Google));
 
     server.stop();
     serverThread.join();
@@ -529,7 +515,7 @@ int main(int argc, char *argv[])
 
     std::filesystem::remove(serverConfig);
     std::filesystem::remove(clientConfig);
-    CHECK(loginOf(holmesStay).userId == holmesLogin.userId);
+    CHECK(loginOf(holmesStay).userId == std::to_string(holmesId));
     CHECK(loginOf(holmesStay).nickname == holmes);
     CHECK(cartridge.waitFor("left " + holmes + " other users=0"));
     CHECK(cartridge.getEvents().back() == "stopped");
