@@ -1,6 +1,0 @@
-// hello 클라이언트 설정. 인자가 없으면 실행 파일 옆의 이 파일을 읽음
-// 적지 않은 항목은 기본값(127.0.0.1:12345)을 씀. 항목과 기본값은 realtime-net README의 "설정 파일" 참고
-{
-	// hello 서버와 같아야 함
-	"network": { "transport": "websocket" }
-}

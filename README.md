@@ -17,7 +17,6 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
 cmake/                  metaverse_add_cartridge()
-examples/hello-cartridge/  가장 작은 카트리지 예제와 콘솔 클라이언트(client/)
 database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
 compose.yaml            개발용 PostgreSQL
 client/                 엔진 클라이언트 (TypeScript, 예정)
@@ -32,7 +31,7 @@ client/                 엔진 클라이언트 (TypeScript, 예정)
 ## 카트리지 만들기
 
 카트리지는 `metaverse::Cartridge`를 구현하고 `METAVERSE_CARTRIDGE(클래스)`로 진입점을 둔 공유 라이브러리입니다.
-`examples/hello-cartridge/`가 전체 예제입니다.
+가장 작은 전체 예제는 [hello-cartridge](https://github.com/hanyoung0824/hello-cartridge)입니다.
 
 ```cpp
 class DetectiveCartridge : public metaverse::Cartridge
@@ -61,12 +60,15 @@ METAVERSE_CARTRIDGE(DetectiveCartridge)
 
 ```
 ~/projects/metaverse-engine/   이 저장소
+~/projects/hello-cartridge/    카트리지
 ~/projects/marmalade-street/   카트리지
 
 cd ~/projects/metaverse-engine
-cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../marmalade-street
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="../hello-cartridge;../marmalade-street"
 cmake --build --preset linux-debug
 ```
+
+여러 카트리지는 `;`로 구분해 한 번에 빌드합니다. 카트리지 없이 빌드하면 엔진과 테스트만 나옵니다.
 
 카트리지 폴더의 `CMakeLists.txt`는 엔진이 `add_subdirectory()`로 읽습니다. `project()`는 필요 없고, `metaverse_add_cartridge()`를 부르면 됩니다.
 
@@ -125,8 +127,8 @@ m_engine->getDatabase().execute(
 
 | 파일 | 쓰는 곳 |
 |---|---|
-| `examples/hello-cartridge/server-config.jsonc` | hello 서버 |
-| `examples/hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
+| `hello-cartridge/server/server-config.jsonc` | hello 서버 |
+| `hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
 | `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
 
 ## 받기
@@ -158,16 +160,6 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/meta
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
-
-## 예제 실행
-
-hello 서버는 포트 12345, WebSocket으로 뜹니다.
-
-```
-cd build/linux-debug
-./metaverse_server cartridges/hello/server-config.jsonc
-examples/hello-cartridge/client/hello_client      # 터미널마다 하나씩 띄워 닉네임을 입력하고 말하기
-```
 
 ## 기술
 

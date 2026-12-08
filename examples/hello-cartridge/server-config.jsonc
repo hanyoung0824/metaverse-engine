@@ -1,9 +1,0 @@
-// hello 카트리지 서버 설정: metaverse_server cartridges/hello/server-config.jsonc
-// 적지 않은 항목은 기본값을 씀. 항목과 기본값은 엔진 README의 "설정 파일" 참고
-{
-	"cartridge": "hello",
-	// 브라우저 클라이언트가 붙으므로 websocket
-	"network": { "transport": "websocket" }
-	// DB를 쓰려면 (개발용 DB: 엔진 폴더에서 docker compose up -d)
-	// "database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" }
-}

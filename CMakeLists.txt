@@ -21,7 +21,6 @@ endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/MetaverseCartridge.cmake)
 
-option(METAVERSE_ENGINE_BUILD_EXAMPLES "Build the hello example cartridge and client" ${PROJECT_IS_TOP_LEVEL})
 option(METAVERSE_ENGINE_BUILD_TESTS "Build engine unit tests" ${PROJECT_IS_TOP_LEVEL})
 
 if(METAVERSE_ENGINE_BUILD_TESTS)
@@ -31,21 +30,18 @@ endif()
 add_subdirectory(protocol)
 add_subdirectory(server)
 
-if(METAVERSE_ENGINE_BUILD_EXAMPLES)
-	add_subdirectory(examples/hello-cartridge)
-endif()
+# 함께 빌드할 카트리지 폴더. 여럿이면 ;로 구분. 상대 경로는 이 저장소 기준. 비우면 엔진만 빌드함
+#   -DMETAVERSE_CARTRIDGE="../hello-cartridge;../marmalade-street"
+set(METAVERSE_CARTRIDGE "" CACHE STRING "Cartridge folders to build along with the engine, separated by ; (e.g. ../marmalade-street)")
 
-# 함께 빌드할 카트리지 폴더. 상대 경로는 이 저장소 기준. 비우면 엔진과 예제만 빌드함
-set(METAVERSE_CARTRIDGE "" CACHE PATH "Cartridge folder to build along with the engine (e.g. ../marmalade-street)")
-
-if(METAVERSE_CARTRIDGE)
-	cmake_path(ABSOLUTE_PATH METAVERSE_CARTRIDGE BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE
-		OUTPUT_VARIABLE cartridge_dir)
+foreach(cartridge IN LISTS METAVERSE_CARTRIDGE)
+	cmake_path(ABSOLUTE_PATH cartridge BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE cartridge_dir)
 
 	if(NOT EXISTS ${cartridge_dir}/CMakeLists.txt)
 		message(FATAL_ERROR "METAVERSE_CARTRIDGE: no CMakeLists.txt in ${cartridge_dir}")
 	endif()
 
+	cmake_path(GET cartridge_dir FILENAME cartridge_folder)
 	message(STATUS "Cartridge: ${cartridge_dir}")
-	add_subdirectory(${cartridge_dir} ${CMAKE_CURRENT_BINARY_DIR}/cartridge)
-endif()
+	add_subdirectory(${cartridge_dir} ${CMAKE_CURRENT_BINARY_DIR}/cartridge-src/${cartridge_folder})
+endforeach()
