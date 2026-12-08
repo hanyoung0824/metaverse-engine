@@ -7,17 +7,25 @@
 
 namespace metaverse
 {
-    EngineServer::EngineServer(std::string configPath, std::uint8_t contentProtocolVersion)
-        : Server(std::move(configPath), makeProtocolVersion(contentProtocolVersion))
+    EngineServer::EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge)
+        : Server(std::move(configPath), makeProtocolVersion(cartridge->getProtocolVersion())),
+          m_cartridge(std::move(cartridge))
     {
         registerConnectionHandler<c2s::Login>(
             [this](const auto &connection, const c2s::Login &packet) { handleLogin(connection, packet); });
+        m_cartridge->onLoad(*this);
+    }
+
+    void EngineServer::onStart()
+    {
+        realtimenet::logInfo("Cartridge loaded: ", m_cartridge->getName(), " (protocol ",
+                             static_cast<int>(m_cartridge->getProtocolVersion()), ")");
     }
 
     void EngineServer::onStop()
     {
         m_database.stop();
-        onServerStopped();
+        m_cartridge->onServerStopped();
     }
 
     void EngineServer::onSessionResumed(const std::shared_ptr<realtimenet::Session> &session)
@@ -25,7 +33,7 @@ namespace metaverse
         if (std::shared_ptr<User> user = m_users.find(session->getId()))
         {
             realtimenet::logInfo(user->getNickname(), " reconnected");
-            onUserReconnected(user);
+            m_cartridge->onUserReconnected(user);
         }
     }
 
@@ -34,7 +42,7 @@ namespace metaverse
         if (std::shared_ptr<User> user = m_users.find(session->getId()))
         {
             realtimenet::logInfo(user->getNickname(), " disconnected, waiting for reconnect");
-            onUserDisconnected(user);
+            m_cartridge->onUserDisconnected(user);
         }
     }
 
@@ -50,7 +58,7 @@ namespace metaverse
 
         m_users.remove(user->getId());
         realtimenet::logInfo(user->getNickname(), " left");
-        onUserLeft(user, reason);
+        m_cartridge->onUserLeft(user, reason);
     }
 
     void EngineServer::handleLogin(const std::shared_ptr<realtimenet::Connection> &connection,
@@ -95,6 +103,6 @@ namespace metaverse
 
         realtimenet::logInfo(connection->getAddress(), " entered as ", user->getNickname());
         user->send(s2c::LoginResult(LoginResult::Ok, user->getNickname()));
-        onUserEntered(user);
+        m_cartridge->onUserEntered(user);
     }
 } // namespace metaverse

@@ -1,0 +1,28 @@
+// 예제 서버 설정. 인자가 없으면 실행 파일 옆의 이 파일을 읽음
+{
+	"engine": {
+		// 브라우저 클라이언트가 붙으므로 websocket
+		"transport": "websocket",
+		"port": 12345,
+		// Ping 간격과 끊기까지 기다리는 시간. 0이면 끔
+		"heartbeat": { "intervalSeconds": 10, "timeoutSeconds": 30 },
+		// 끊긴 세션을 재접속용으로 남겨 두는 시간
+		"session": { "resumeTimeoutSeconds": 30 },
+		// 닫을 때 남은 데이터를 보내며 기다리는 최대 시간
+		"closeTimeoutSeconds": 5,
+		// 연결당 못 보낸 데이터 상한. 넘으면 끊음
+		"sendQueueLimitKB": 1024,
+		// 연결당 초당 받는 패킷 상한. 넘으면 끊음
+		"receiveLimit": { "packetsPerSecond": 100 },
+		// 서버 상태 로그 간격. 0이면 끔
+		"statsIntervalSeconds": 60,
+		// 접속 후 로그인까지 기다리는 시간. 0이면 제한 없음
+		"loginTimeoutSeconds": 30,
+		"maxConnections": 10000
+	},
+	// level: debug, info, warning, error
+	"log": {
+		"engine": { "console": { "level": "info" } },
+		"app": { "console": { "level": "info" } }
+	}
+}

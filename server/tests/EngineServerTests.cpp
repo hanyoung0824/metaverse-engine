@@ -1,6 +1,7 @@
 // 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 로그인, 닉네임 규칙, 로그아웃, 서버 종료를 확인함
 
 #include "metaverse/protocol/EnginePackets.hpp"
+#include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/EngineServer.hpp"
 #include "realtimenet/client/Client.hpp"
 
@@ -11,6 +12,7 @@
 #include <iostream>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -70,10 +72,24 @@ namespace
     }
 
     // 훅이 불린 순서를 남김. 서버 스레드에서 쓰고 테스트 스레드에서 읽음
-    class TestServer : public metaverse::EngineServer
+    class TestCartridge : public metaverse::Cartridge
     {
     public:
-        explicit TestServer(std::string configPath) : EngineServer(std::move(configPath), contentProtocolVersion) {}
+        std::string_view getName() const override
+        {
+            return "test";
+        }
+
+        std::uint8_t getProtocolVersion() const override
+        {
+            return contentProtocolVersion;
+        }
+
+        void onLoad(metaverse::EngineServer &engine) override
+        {
+            m_engine = &engine;
+            record("loaded");
+        }
 
         std::vector<std::string> getEvents() const
         {
@@ -84,9 +100,9 @@ namespace
         // 다른 스레드에서 post()로 넘긴 일이 네트워크 스레드에서 실행되는지 확인할 때 씀
         void recordFromPost(std::thread::id caller)
         {
-            post([this, caller] {
+            m_engine->post([this, caller] {
                 record(std::string("posted ") + (std::this_thread::get_id() != caller ? "elsewhere" : "same thread") +
-                       " users=" + std::to_string(getUsers().size()));
+                       " users=" + std::to_string(m_engine->getUsers().size()));
             });
         }
 
@@ -110,17 +126,21 @@ namespace
             return false;
         }
 
-    protected:
         void onUserEntered(const std::shared_ptr<metaverse::User> &user) override
         {
-            record("entered " + user->getNickname() + " users=" + std::to_string(getUsers().size()));
+            record("entered " + user->getNickname() + " users=" + std::to_string(m_engine->getUsers().size()));
         }
 
         void onUserLeft(const std::shared_ptr<metaverse::User> &user, realtimenet::SessionEndReason reason) override
         {
             const bool loggedOut = reason == realtimenet::SessionEndReason::LoggedOut;
             record("left " + user->getNickname() + (loggedOut ? " loggedOut" : " other") +
-                   " users=" + std::to_string(getUsers().size()));
+                   " users=" + std::to_string(m_engine->getUsers().size()));
+        }
+
+        void onServerStopped() override
+        {
+            record("stopped");
         }
 
     private:
@@ -131,6 +151,7 @@ namespace
         }
 
     private:
+        metaverse::EngineServer *m_engine = nullptr;
         mutable std::mutex m_mutex;
         std::vector<std::string> m_events;
     };
@@ -244,22 +265,25 @@ int main(int argc, char *argv[])
     const std::string serverConfig = writeServerConfig().string();
     const std::string clientConfig = writeClientConfig().string();
 
-    TestServer server(serverConfig);
+    auto ownedCartridge = std::make_unique<TestCartridge>();
+    TestCartridge &cartridge = *ownedCartridge;
+    metaverse::EngineServer server(serverConfig, std::move(ownedCartridge));
+    CHECK(cartridge.waitFor("loaded"));
     std::thread serverThread([&] { server.run(); });
 
     // 서버가 멈출 때까지 남아 있는 사용자
     int holmesExit = -1;
     std::thread holmesThread([&] { holmesExit = spawnClient(exe, clientConfig, "holmes", true); });
-    CHECK(server.waitFor("entered holmes users=1"));
+    CHECK(cartridge.waitFor("entered holmes users=1"));
 
-    server.recordFromPost(std::this_thread::get_id());
-    CHECK(server.waitFor("posted elsewhere users=1"));
+    cartridge.recordFromPost(std::this_thread::get_id());
+    CHECK(cartridge.waitFor("posted elsewhere users=1"));
 
     CHECK(spawnClient(exe, clientConfig, "holmes") == expected(metaverse::LoginResult::NicknameTaken));
     CHECK(spawnClient(exe, clientConfig, " holmes") == expected(metaverse::LoginResult::InvalidNickname));
     CHECK(spawnClient(exe, clientConfig, "왓슨") == expected(metaverse::LoginResult::Ok));
-    CHECK(server.waitFor("entered 왓슨 users=2"));
-    CHECK(server.waitFor("left 왓슨 loggedOut users=1"));
+    CHECK(cartridge.waitFor("entered 왓슨 users=2"));
+    CHECK(cartridge.waitFor("left 왓슨 loggedOut users=1"));
 
     server.stop();
     serverThread.join();
@@ -268,11 +292,12 @@ int main(int argc, char *argv[])
     std::filesystem::remove(serverConfig);
     std::filesystem::remove(clientConfig);
     CHECK(holmesExit == expected(metaverse::LoginResult::Ok));
-    CHECK(server.waitFor("left holmes other users=0"));
+    CHECK(cartridge.waitFor("left holmes other users=0"));
+    CHECK(cartridge.getEvents().back() == "stopped");
 
     if (failures != 0)
     {
-        for (const std::string &event : server.getEvents())
+        for (const std::string &event : cartridge.getEvents())
         {
             std::cerr << "event: " << event << '\n';
         }
