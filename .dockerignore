@@ -1,0 +1,9 @@
+# 도커 이미지 빌드에 보내지 않는 것 (docker/server.Dockerfile)
+.git
+**/.git
+**/build/
+**/node_modules
+.vs/
+.vscode/
+logs/
+.env

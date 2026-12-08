@@ -256,6 +256,15 @@ cd build/linux-debug && ./metaverse_server cartridges/marmalade-street/server-co
 
 로그인 서버 확인: `cd login && npm run check && METAVERSE_TEST_DATABASE_URL=... npm test`
 
+도커 이미지 (서버에 올릴 때. 예: marmalade-street의 `deploy/staging`):
+
+```
+docker build -f docker/server.Dockerfile --build-context cartridge=../marmalade-street -t metaverse-server .   # 게임 서버 + 카트리지 (릴리스)
+docker build -t metaverse-login login                                                                          # 로그인 서버
+```
+
+두 이미지 모두 설정 파일을 `/app/config/`에 넣고, 계정 DB는 환경 변수 `ACCOUNT_DATABASE_URL`로 넘깁니다.
+
 ## 기술
 
 - 서버: C++, realtime-net (WebSocket). 로그인 서버는 TypeScript (Node, Fastify, pg, google-auth-library)
