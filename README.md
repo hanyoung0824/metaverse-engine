@@ -196,6 +196,14 @@ docker compose up -d
 # postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse
 ```
 
+스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 둡니다.
+
+```
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse -d metaverse < database/migrations/<파일>.sql
+```
+
+로그인 방식은 `auth_providers`에 한 행씩 있고, `auth_identities`가 (방식, 그 방식의 사용자 id)를 계정에 연결합니다. 한 계정에는 방식마다 하나만 연결됩니다.
+
 ## 빌드
 
 CMake(3.27 이상), C++20 컴파일러, vcpkg를 씁니다.

@@ -165,6 +165,47 @@ namespace
         CHECK(*remaining == 0LL);
     }
 
+    // 모르는 로그인 방식, 한 계정에 같은 방식 두 번은 DB가 막음
+    void identityRules(const std::string &url)
+    {
+        CallbackQueue callbacks;
+        metaverse::Database database(callbacks.poster());
+        CHECK(database.start(url));
+
+        const std::string subject =
+            "rules-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        std::optional<std::vector<bool>> accepted;
+
+        database.execute(
+            [subject](pqxx::work &work) {
+                const long long id =
+                    work.query_value<long long>("INSERT INTO accounts DEFAULT VALUES RETURNING account_id");
+                const auto tryInsert = [&](const std::string &provider, const std::string &value) {
+                    try
+                    {
+                        pqxx::subtransaction attempt(work);
+                        attempt.exec("INSERT INTO auth_identities (provider, subject, account_id) VALUES ($1, $2, $3)",
+                                     pqxx::params{provider, value, id});
+                        attempt.commit();
+                        return true;
+                    }
+                    catch (const pqxx::sql_error &)
+                    {
+                        return false;
+                    }
+                };
+
+                std::vector<bool> results{tryInsert("google", subject), tryInsert("google", subject + "-2"),
+                                          tryInsert("guest", subject), tryInsert("no-such-provider", subject)};
+                work.exec("DELETE FROM accounts WHERE account_id = $1", pqxx::params{id});
+                return results;
+            },
+            [&](std::optional<std::vector<bool>> results) { accepted = results.value_or(std::vector<bool>{}); });
+
+        CHECK(callbacks.pumpUntil([&] { return accepted.has_value(); }));
+        CHECK((*accepted == std::vector<bool>{true, false, true, false}));
+    }
+
     void failedJobDoesNotStopQueue(const std::string &url)
     {
         CallbackQueue callbacks;
@@ -226,6 +267,7 @@ int main()
     startFailsWithBadUrl();
     valueAndOrder(url);
     accountRoundTrip(url);
+    identityRules(url);
     failedJobDoesNotStopQueue(url);
     stopRunsRemainingJobs(url);
 

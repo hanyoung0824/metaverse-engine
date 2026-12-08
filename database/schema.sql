@@ -12,14 +12,27 @@ CREATE TABLE IF NOT EXISTS accounts (
     last_login  TIMESTAMPTZ
 );
 
--- 소셜 로그인 계정과 우리 계정의 연결. 제공자마다 한 행
--- subject는 제공자가 주는 바뀌지 않는 사용자 id (구글은 sub). 이메일은 바뀔 수 있어 쓰지 않음
+-- 로그인 방식. 새 소셜 로그인을 붙이면 여기와 database/migrations에 한 행 추가
+CREATE TABLE IF NOT EXISTS auth_providers (
+    provider     TEXT PRIMARY KEY,
+    description  TEXT NOT NULL
+);
+
+INSERT INTO auth_providers (provider, description) VALUES
+    ('guest', '게스트. subject는 게스트 토큰의 SHA-256 (16진수)'),
+    ('google', '구글 로그인. subject는 ID 토큰의 sub')
+ON CONFLICT (provider) DO NOTHING;
+
+-- 로그인 수단과 우리 계정의 연결. 방식마다 한 행
+-- subject는 그 방식 안에서 바뀌지 않는 사용자 id (구글은 sub). 이메일은 바뀔 수 있어 쓰지 않음
+-- 같은 수단은 한 계정에만, 한 계정에는 방식마다 하나만 연결됨
 CREATE TABLE IF NOT EXISTS auth_identities (
-    provider    TEXT NOT NULL,
+    provider    TEXT NOT NULL REFERENCES auth_providers (provider),
     subject     TEXT NOT NULL,
     account_id  BIGINT NOT NULL REFERENCES accounts (account_id) ON DELETE CASCADE,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (provider, subject)
+    PRIMARY KEY (provider, subject),
+    UNIQUE (account_id, provider)
 );
 
-CREATE INDEX IF NOT EXISTS auth_identities_account_id ON auth_identities (account_id);
+-- 계정으로 찾기는 UNIQUE (account_id, provider)의 인덱스가 맡음
