@@ -1,16 +1,22 @@
-// 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 로그인, 닉네임 규칙, 로그아웃, 서버 종료를 확인함
+// 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 게스트, 구글 로그인, 구글 연동, 닉네임 설정, 로그아웃, 서버
+// 종료를 확인함 계정은 DB에 있으므로 METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
 
+#include "TestJwt.hpp"
 #include "metaverse/protocol/EnginePackets.hpp"
 #include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/EngineServer.hpp"
 #include "realtimenet/client/Client.hpp"
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <random>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -106,15 +112,18 @@ namespace
             });
         }
 
-        bool waitFor(const std::string &event) const
+        // event가 occurrence번째 나올 때까지 기다림
+        bool waitFor(const std::string &event, int occurrence = 1) const
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 
             while (std::chrono::steady_clock::now() < deadline)
             {
+                int count = 0;
+
                 for (const std::string &e : getEvents())
                 {
-                    if (e == event)
+                    if (e == event && ++count == occurrence)
                     {
                         return true;
                     }
@@ -156,30 +165,44 @@ namespace
         std::vector<std::string> m_events;
     };
 
-    // 접속하면 로그인을 보내고 결과를 받음. stayAfterLogin이면 서버가 끊을 때까지 남아 있음
+    const std::string googleClientId = "test-client.apps.googleusercontent.com";
+
+    // 명령줄로 받은 단계를 차례로 실행하고 결과를 한 줄씩 출력함
+    //   guest            새 게스트로 로그인        → login <결과> <userId> <닉네임 또는 -> <토큰 또는 ->
+    //   guest=<토큰>     게스트 토큰으로 로그인
+    //   google=<토큰>    구글 ID 토큰으로 로그인
+    //   nick=<닉네임>    닉네임 설정              → nick <결과>
+    //   link=<토큰>      구글 계정 연동            → link <결과>
+    //   stay             끝까지 하고 서버가 끊을 때까지 남음
     class TestClient : public realtimenet::Client
     {
     public:
-        TestClient(std::string configPath, std::string nickname, bool stayAfterLogin)
+        TestClient(std::string configPath, std::deque<std::string> steps)
             : Client(std::move(configPath), metaverse::makeProtocolVersion(contentProtocolVersion)),
-              m_nickname(std::move(nickname)), m_stayAfterLogin(stayAfterLogin)
+              m_steps(std::move(steps))
         {
             registerHandler<metaverse::s2c::LoginResult>([this](const metaverse::s2c::LoginResult &packet) {
-                result = static_cast<int>(packet.result);
-
-                if (!m_stayAfterLogin)
-                {
-                    quit();
-                }
+                print("login " + std::to_string(static_cast<int>(packet.result)) + ' ' + std::to_string(packet.userId) +
+                      ' ' + orDash(packet.nickname) + ' ' + orDash(packet.guestToken));
+                packet.result == metaverse::LoginResult::Ok ? next() : finish();
+            });
+            registerHandler<metaverse::s2c::SetNicknameResult>([this](const metaverse::s2c::SetNicknameResult &packet) {
+                print("nick " + std::to_string(static_cast<int>(packet.result)));
+                next();
+            });
+            registerHandler<metaverse::s2c::LinkGoogleResult>([this](const metaverse::s2c::LinkGoogleResult &packet) {
+                print("link " + std::to_string(static_cast<int>(packet.result)));
+                next();
             });
         }
 
-        int result = -1;
+        bool connected = false;
 
     protected:
         void onConnected() override
         {
-            send(metaverse::c2s::Login(m_nickname));
+            connected = true;
+            next();
         }
 
         void onDisconnected(const realtimenet::DisconnectInfo &) override
@@ -188,101 +211,294 @@ namespace
         }
 
     private:
-        std::string m_nickname;
-        bool m_stayAfterLogin;
-    };
-
-    // 클라이언트 프로세스의 종료 코드
-    constexpr int exitConnectFailed = 1;
-    constexpr int exitNoResult = 2;
-    constexpr int exitResultBase = 10;
-
-    // 로그가 프로세스마다 하나라 클라이언트는 따로 띄움: <exe> client <config> <nickname> [stay]
-    int runClientProcess(const std::string &config, const std::string &nickname, bool stay)
-    {
-        TestClient client(config, nickname, stay);
-
-        if (client.run() != 0)
+        static std::string orDash(const std::string &text)
         {
-            return exitConnectFailed;
+            return text.empty() ? "-" : text;
         }
 
-        return client.result < 0 ? exitNoResult : exitResultBase + client.result;
-    }
+        static void print(const std::string &line)
+        {
+            std::cout << line << std::endl;
+        }
+
+        void next()
+        {
+            if (m_steps.empty())
+            {
+                finish();
+                return;
+            }
+
+            const std::string step = m_steps.front();
+            m_steps.pop_front();
+            const std::size_t equals = step.find('=');
+            const std::string name = step.substr(0, equals);
+            const std::string value = equals == std::string::npos ? "" : step.substr(equals + 1);
+
+            if (name == "guest")
+            {
+                send(metaverse::c2s::GuestLogin(value));
+            }
+            else if (name == "google")
+            {
+                send(metaverse::c2s::GoogleLogin(value));
+            }
+            else if (name == "nick")
+            {
+                send(metaverse::c2s::SetNickname(value));
+            }
+            else if (name == "link")
+            {
+                send(metaverse::c2s::LinkGoogle(value));
+            }
+            else if (name == "stay")
+            {
+                m_stay = true;
+                next();
+            }
+        }
+
+        void finish()
+        {
+            if (!m_stay)
+            {
+                quit();
+            }
+        }
+
+    private:
+        std::deque<std::string> m_steps;
+        bool m_stay = false;
+    };
+
+    constexpr int exitConnectFailed = 1;
 
     std::string quote(const std::string &text)
     {
         return '"' + text + '"';
     }
 
-    // 클라이언트 프로세스를 띄우고 끝날 때까지 기다림. 서버가 아직 열리지 않았으면 다시 시도함
-    int spawnClient(const std::string &exe, const std::string &config, const std::string &nickname, bool stay = false)
+    // 클라이언트 프로세스를 띄우고 출력을 줄 단위로 돌려줌. 서버가 아직 열리지 않았으면 다시 시도함
+    std::vector<std::string> runClient(const std::string &exe, const std::string &config,
+                                       const std::vector<std::string> &steps)
     {
-        std::string command = quote(exe) + " client " + quote(config) + ' ' + quote(nickname);
+        std::string command = quote(exe) + " client " + quote(config);
 
-        if (stay)
+        for (const std::string &step : steps)
         {
-            command += " stay";
+            command += ' ' + quote(step);
         }
 
 #ifdef _WIN32
-        // cmd /c는 바깥 따옴표를 벗기므로 한 번 더 감쌈
         command = quote(command);
+#define popen _popen
+#define pclose _pclose
 #endif
 
         for (int attempt = 0; attempt < 50; ++attempt)
         {
-            int status = std::system(command.c_str());
+            FILE *pipe = popen(command.c_str(), "r");
+            std::string output;
+            char buffer[4096];
+
+            while (pipe && std::fgets(buffer, sizeof(buffer), pipe))
+            {
+                output += buffer;
+            }
+
+            int status = pipe ? pclose(pipe) : -1;
 #ifndef _WIN32
             status = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
             if (status != exitConnectFailed)
             {
-                return status;
+                std::vector<std::string> lines;
+                std::istringstream stream(output);
+
+                for (std::string line; std::getline(stream, line);)
+                {
+                    lines.push_back(line);
+                }
+
+                return lines;
             }
 
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
 
-        return exitConnectFailed;
+        return {};
     }
 
-    int expected(metaverse::LoginResult result)
+    std::vector<std::string> split(const std::string &line)
     {
-        return exitResultBase + static_cast<int>(result);
+        std::vector<std::string> parts;
+        std::istringstream stream(line);
+
+        for (std::string part; stream >> part;)
+        {
+            parts.push_back(part);
+        }
+
+        return parts;
+    }
+
+    struct Login
+    {
+        int result = -1;
+        std::string userId;
+        std::string nickname;
+        std::string guestToken;
+    };
+
+    // 출력의 login 줄
+    Login loginOf(const std::vector<std::string> &lines)
+    {
+        for (const std::string &line : lines)
+        {
+            const auto parts = split(line);
+
+            if (parts.size() == 5 && parts[0] == "login")
+            {
+                return Login{std::stoi(parts[1]), parts[2], parts[3] == "-" ? "" : parts[3],
+                             parts[4] == "-" ? "" : parts[4]};
+            }
+        }
+
+        return {};
+    }
+
+    // 출력에서 이 종류(nick, link)의 결과들
+    std::vector<int> resultsOf(const std::vector<std::string> &lines, const std::string &kind)
+    {
+        std::vector<int> results;
+
+        for (const std::string &line : lines)
+        {
+            const auto parts = split(line);
+
+            if (parts.size() == 2 && parts[0] == kind)
+            {
+                results.push_back(std::stoi(parts[1]));
+            }
+        }
+
+        return results;
+    }
+
+    int code(auto result)
+    {
+        return static_cast<int>(result);
+    }
+
+    // 실행마다 다른 닉네임. 이전 실행이 DB에 남긴 계정과 겹치지 않게 함
+    std::string uniqueSuffix()
+    {
+        std::mt19937 random(std::random_device{}());
+        return std::to_string(100000 + random() % 900000);
+    }
+
+    int runClientProcess(int argc, char *argv[])
+    {
+        std::deque<std::string> steps(argv + 3, argv + argc);
+        TestClient client(argv[2], std::move(steps));
+        const int result = client.run();
+        return client.connected ? 0 : (result != 0 ? exitConnectFailed : 0);
     }
 } // namespace
 
 int main(int argc, char *argv[])
 {
-    if (argc >= 4 && std::string(argv[1]) == "client")
+    if (argc >= 3 && std::string(argv[1]) == "client")
     {
-        return runClientProcess(argv[2], argv[3], argc >= 5 && std::string(argv[4]) == "stay");
+        return runClientProcess(argc, argv);
+    }
+
+    const char *databaseUrl = std::getenv("METAVERSE_TEST_DATABASE_URL");
+
+    if (!databaseUrl || !*databaseUrl)
+    {
+        std::cout << "skipped: METAVERSE_TEST_DATABASE_URL is not set\n";
+        return 77;
     }
 
     const std::string exe = std::filesystem::absolute(argv[0]).string();
     const std::string serverConfig = writeServerConfig().string();
     const std::string clientConfig = writeClientConfig().string();
+    const std::string suffix = uniqueSuffix();
+    const testjwt::Signer google("test-key");
 
     auto ownedCartridge = std::make_unique<TestCartridge>();
     TestCartridge &cartridge = *ownedCartridge;
     metaverse::EngineServer server(serverConfig, std::move(ownedCartridge));
     CHECK(cartridge.waitFor("loaded"));
+    CHECK(server.startDatabase(databaseUrl));
+    server.enableGoogleLoginWithKeys(googleClientId, nlohmann::json{{"keys", {google.jwk()}}}.dump());
     std::thread serverThread([&] { server.run(); });
 
-    // 서버가 멈출 때까지 남아 있는 사용자
-    int holmesExit = -1;
-    std::thread holmesThread([&] { holmesExit = spawnClient(exe, clientConfig, "holmes", true); });
-    CHECK(cartridge.waitFor("entered holmes users=1"));
+    // 새 게스트: 닉네임 없이 로그인하고 토큰을 받음. 닉네임을 정하면 입장
+    const std::string holmes = "h" + suffix;
+    const auto first = runClient(exe, clientConfig, {"guest", "nick=" + holmes});
+    const Login holmesLogin = loginOf(first);
+    CHECK(holmesLogin.result == code(metaverse::LoginResult::Ok));
+    CHECK(holmesLogin.nickname.empty());
+    CHECK(!holmesLogin.guestToken.empty());
+    CHECK(resultsOf(first, "nick") == std::vector<int>{code(metaverse::SetNicknameResult::Ok)});
+    CHECK(cartridge.waitFor("entered " + holmes + " users=1"));
+    CHECK(cartridge.waitFor("left " + holmes + " loggedOut users=0"));
+
+    // 같은 토큰으로 다시: 같은 계정, 정해 둔 닉네임으로 바로 입장. 서버가 멈출 때까지 남음
+    std::vector<std::string> holmesStay;
+    std::thread holmesThread(
+        [&] { holmesStay = runClient(exe, clientConfig, {"guest=" + holmesLogin.guestToken, "stay"}); });
+    CHECK(cartridge.waitFor("entered " + holmes + " users=1", 2));
 
     cartridge.recordFromPost(std::this_thread::get_id());
     CHECK(cartridge.waitFor("posted elsewhere users=1"));
 
-    CHECK(spawnClient(exe, clientConfig, "holmes") == expected(metaverse::LoginResult::NicknameTaken));
-    CHECK(spawnClient(exe, clientConfig, " holmes") == expected(metaverse::LoginResult::InvalidNickname));
-    CHECK(spawnClient(exe, clientConfig, "왓슨") == expected(metaverse::LoginResult::Ok));
-    CHECK(cartridge.waitFor("entered 왓슨 users=2"));
-    CHECK(cartridge.waitFor("left 왓슨 loggedOut users=1"));
+    // 같은 계정은 동시에 한 번만, 모르는 토큰은 거절
+    CHECK(loginOf(runClient(exe, clientConfig, {"guest=" + holmesLogin.guestToken})).result ==
+          code(metaverse::LoginResult::AccountInUse));
+    CHECK(loginOf(runClient(exe, clientConfig, {"guest=unknown-token"})).result ==
+          code(metaverse::LoginResult::InvalidToken));
+
+    // 닉네임 규칙, 접속 중인 사람과 중복, 한 번만 정함
+    const std::string watson = "w" + suffix;
+    const auto nicknames = runClient(
+        exe, clientConfig, {"guest", "nick= bad", "nick=" + holmes, "nick=" + watson, "nick=" + watson + "x"});
+    CHECK(resultsOf(nicknames, "nick") ==
+          (std::vector<int>{code(metaverse::SetNicknameResult::InvalidNickname),
+                            code(metaverse::SetNicknameResult::NicknameTaken), code(metaverse::SetNicknameResult::Ok),
+                            code(metaverse::SetNicknameResult::AlreadySet)}));
+    CHECK(cartridge.waitFor("entered " + watson + " users=2"));
+    CHECK(cartridge.waitFor("left " + watson + " loggedOut users=1"));
+
+    // 접속하지 않은 계정의 닉네임과 중복은 DB가 막음
+    CHECK(resultsOf(runClient(exe, clientConfig, {"guest", "nick=" + watson}), "nick") ==
+          std::vector<int>{code(metaverse::SetNicknameResult::NicknameTaken)});
+
+    // 구글 로그인: 처음이면 새 계정, 다시 하면 같은 계정
+    const std::string googleToken = google.sign(testjwt::googlePayload(googleClientId, "google-" + suffix));
+    const Login googleFirst = loginOf(runClient(exe, clientConfig, {"google=" + googleToken}));
+    CHECK(googleFirst.result == code(metaverse::LoginResult::Ok));
+    CHECK(googleFirst.guestToken.empty());
+    CHECK(loginOf(runClient(exe, clientConfig, {"google=" + googleToken})).userId == googleFirst.userId);
+
+    nlohmann::json otherAudience = testjwt::googlePayload("someone-else", "google-" + suffix);
+    CHECK(loginOf(runClient(exe, clientConfig, {"google=" + google.sign(otherAudience)})).result ==
+          code(metaverse::LoginResult::InvalidToken));
+
+    // 게스트에 구글 연동: 그 뒤 구글 로그인은 게스트 계정으로. 다시 연동하거나 남의 구글 계정이면 거절
+    const std::string linkedToken = google.sign(testjwt::googlePayload(googleClientId, "linked-" + suffix));
+    const auto linking =
+        runClient(exe, clientConfig,
+                  {"guest", "link=" + google.sign(otherAudience), "link=" + linkedToken, "link=" + linkedToken});
+    const Login guest = loginOf(linking);
+    CHECK(resultsOf(linking, "link") ==
+          (std::vector<int>{code(metaverse::LinkGoogleResult::InvalidToken), code(metaverse::LinkGoogleResult::Ok),
+                            code(metaverse::LinkGoogleResult::AlreadyLinked)}));
+    CHECK(loginOf(runClient(exe, clientConfig, {"google=" + linkedToken})).userId == guest.userId);
+    CHECK(resultsOf(runClient(exe, clientConfig, {"guest", "link=" + linkedToken}), "link") ==
+          std::vector<int>{code(metaverse::LinkGoogleResult::GoogleAccountInUse)});
 
     server.stop();
     serverThread.join();
@@ -290,8 +506,9 @@ int main(int argc, char *argv[])
 
     std::filesystem::remove(serverConfig);
     std::filesystem::remove(clientConfig);
-    CHECK(holmesExit == expected(metaverse::LoginResult::Ok));
-    CHECK(cartridge.waitFor("left holmes other users=0"));
+    CHECK(loginOf(holmesStay).userId == holmesLogin.userId);
+    CHECK(loginOf(holmesStay).nickname == holmes);
+    CHECK(cartridge.waitFor("left " + holmes + " other users=0"));
     CHECK(cartridge.getEvents().back() == "stopped");
 
     if (failures != 0)

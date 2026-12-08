@@ -11,14 +11,19 @@ namespace metaverse
     // 엔진이 쓰는 패킷 id. 콘텐츠 패킷은 firstContentPacketId부터 사용
     enum class EnginePacketId : std::uint16_t
     {
-        C2S_Login = realtimenet::firstAppPacketId,
+        C2S_GuestLogin = realtimenet::firstAppPacketId,
+        C2S_GoogleLogin,
         S2C_LoginResult,
+        C2S_LinkGoogle,
+        S2C_LinkGoogleResult,
+        C2S_SetNickname,
+        S2C_SetNicknameResult,
     };
 
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 1;
+    constexpr std::uint8_t engineProtocolVersion = 2;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음
@@ -34,20 +39,48 @@ namespace metaverse
     // UTF-8 한 글자는 최대 4바이트. 이보다 길면 조작된 패킷으로 보고 연결을 끊음
     constexpr std::size_t maxNicknameBytes = maxNicknameLength * 4;
 
+    // 사용자를 가리키는 값. DB의 account_id
+    using UserId = std::uint64_t;
+
+    // 게스트 토큰: 서버가 새 게스트에게 한 번 주는 비밀 값. 클라이언트가 보관했다가 다음 게스트 로그인에 보냄
+    // 구글 ID 토큰: 클라이언트가 구글 로그인으로 받은 JWT. 1~2KB
+    constexpr std::size_t maxGuestTokenBytes = 64;
+    constexpr std::size_t maxGoogleIdTokenBytes = 3072;
+
     enum class LoginResult : std::uint16_t
+    {
+        Ok = 0,
+        InvalidToken = 1,    // 모르는 게스트 토큰이거나 검증에 실패한 구글 토큰
+        AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
+        AccountInUse = 3,    // 같은 계정이 다른 연결로 접속해 있음
+        Unavailable = 4,     // DB나 구글 로그인 설정이 없거나 잠시 쓸 수 없음
+    };
+
+    enum class LinkGoogleResult : std::uint16_t
+    {
+        Ok = 0,
+        InvalidToken = 1,
+        NotLoggedIn = 2,
+        AlreadyLinked = 3,      // 이 계정에 이미 구글 계정이 연결됨
+        GoogleAccountInUse = 4, // 그 구글 계정은 다른 계정에 연결됨
+        Unavailable = 5,
+    };
+
+    enum class SetNicknameResult : std::uint16_t
     {
         Ok = 0,
         InvalidNickname = 1, // 규칙에 맞지 않음 (isValidNickname)
         NicknameTaken = 2,
-        AlreadyLoggedIn = 3,
+        NotLoggedIn = 3,
+        AlreadySet = 4, // 닉네임은 한 번만 정함
+        Unavailable = 5,
     };
 
     // 올바른 UTF-8이고, 글자 수가 범위 안이고, 제어 문자가 없고, 앞뒤에 공백이 없어야 함
     // 클라이언트(TypeScript)도 같은 규칙으로 미리 검사함
     constexpr bool isValidNickname(std::string_view nickname)
     {
-        if (nickname.empty() || nickname.size() > maxNicknameBytes || nickname.front() == ' ' ||
-            nickname.back() == ' ')
+        if (nickname.empty() || nickname.size() > maxNicknameBytes || nickname.front() == ' ' || nickname.back() == ' ')
         {
             return false;
         }
@@ -106,8 +139,7 @@ namespace metaverse
             // 너무 긴 인코딩, 서로게이트, 범위 밖
             constexpr char32_t minByLength[] = {0, 0x80, 0x800, 0x10000};
 
-            if (codePoint < minByLength[extra] || (codePoint >= 0xD800 && codePoint <= 0xDFFF) ||
-                codePoint > 0x10FFFF)
+            if (codePoint < minByLength[extra] || (codePoint >= 0xD800 && codePoint <= 0xDFFF) || codePoint > 0x10FFFF)
             {
                 return false;
             }

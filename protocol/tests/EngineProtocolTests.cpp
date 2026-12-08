@@ -52,19 +52,44 @@ namespace
         CHECK(metaverse::makeProtocolVersion(1) != metaverse::makeProtocolVersion(2));
     }
 
+    template <typename T> T roundTrip(const T &packet)
+    {
+        auto buffer = packet.serialize();
+        T read;
+
+        if (!buffer)
+        {
+            ++failures;
+            return read;
+        }
+
+        realtimenet::PacketReader reader(std::span<const std::uint8_t>(*buffer).subspan(4));
+        CHECK(read.read(reader) && reader.isEnd() && read.validate());
+        return read;
+    }
+
     void loginRoundTrip()
     {
-        metaverse::c2s::Login login("왓슨");
-        auto buffer = login.serialize();
-        CHECK(buffer != nullptr);
+        CHECK(roundTrip(metaverse::c2s::GuestLogin("token")).guestToken == "token");
+        CHECK(!metaverse::c2s::GuestLogin(std::string(metaverse::maxGuestTokenBytes + 1, 'x')).validate());
+        CHECK(!metaverse::c2s::GoogleLogin("").validate());
+        CHECK(roundTrip(metaverse::c2s::GoogleLogin("a.b.c")).idToken == "a.b.c");
+        CHECK(!metaverse::c2s::SetNickname(std::string(metaverse::maxNicknameBytes + 1, 'x')).validate());
 
-        metaverse::c2s::Login tooLong(std::string(metaverse::maxNicknameBytes + 1, 'x'));
-        CHECK(!tooLong.validate());
+        const auto result = roundTrip(metaverse::s2c::LoginResult(0x1234567890ABCDEFull, "왓슨", "secret"));
+        CHECK(result.result == metaverse::LoginResult::Ok);
+        CHECK(result.userId == 0x1234567890ABCDEFull);
+        CHECK(result.nickname == "왓슨" && result.guestToken == "secret");
 
-        metaverse::s2c::LoginResult result(metaverse::LoginResult::NicknameTaken, "");
-        CHECK(result.validate());
-        result.result = static_cast<metaverse::LoginResult>(99);
-        CHECK(!result.validate());
+        metaverse::s2c::LoginResult failed(metaverse::LoginResult::AccountInUse);
+        CHECK(failed.validate());
+        failed.result = static_cast<metaverse::LoginResult>(99);
+        CHECK(!failed.validate());
+
+        CHECK(roundTrip(metaverse::s2c::SetNicknameResult(metaverse::SetNicknameResult::Ok, "홈즈")).nickname ==
+              "홈즈");
+        CHECK(roundTrip(metaverse::s2c::LinkGoogleResult(metaverse::LinkGoogleResult::AlreadyLinked)).result ==
+              metaverse::LinkGoogleResult::AlreadyLinked);
     }
 } // namespace
 

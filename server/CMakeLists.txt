@@ -8,8 +8,12 @@ add_library(metaverse_engine SHARED
 	${INCLUDE_DIR}/EngineServer.hpp
 	${INCLUDE_DIR}/User.hpp
 	${INCLUDE_DIR}/UserManager.hpp
+	${SOURCE_DIR}/Accounts.hpp
+	${SOURCE_DIR}/Accounts.cpp
 	${SOURCE_DIR}/Database.cpp
 	${SOURCE_DIR}/EngineServer.cpp
+	${SOURCE_DIR}/GoogleIdToken.hpp
+	${SOURCE_DIR}/GoogleIdToken.cpp
 	${SOURCE_DIR}/User.cpp
 	${SOURCE_DIR}/UserManager.cpp
 )
@@ -36,6 +40,9 @@ foreach(library IN LISTS ENGINE_STATIC_LIBRARIES)
 	)
 endforeach()
 target_link_libraries(metaverse_engine PUBLIC $<COMPILE_ONLY:metaverse::protocol>)
+# 구글 공개 키를 HTTPS로 받고 ID 토큰 서명을 검증함. 게스트 토큰 생성과 해시에도 씀
+find_package(OpenSSL REQUIRED)
+target_link_libraries(metaverse_engine PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 set_target_properties(metaverse_engine PROPERTIES
 	OUTPUT_NAME metaverse_engine
 	RUNTIME_OUTPUT_DIRECTORY ${METAVERSE_OUTPUT_DIR}

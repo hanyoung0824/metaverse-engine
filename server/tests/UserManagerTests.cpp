@@ -99,9 +99,10 @@ namespace
         metaverse::UserManager users;
         auto session = std::make_shared<FakeSession>(7);
 
-        auto user = users.add(session, "holmes");
+        auto user = users.add(session, 111, "holmes");
         CHECK(user != nullptr);
-        CHECK(user->getId() == 7);
+        CHECK(user->getSessionId() == 7);
+        CHECK(user->getUserId() == 111);
         CHECK(users.size() == 1);
         CHECK(users.find(7) == user);
         CHECK(users.findByNickname("holmes") == user);
@@ -115,22 +116,22 @@ namespace
         metaverse::UserManager users;
         auto session = std::make_shared<FakeSession>(1);
 
-        CHECK(users.add(session, "holmes") != nullptr);
-        CHECK(users.add(session, "watson") == nullptr);
-        CHECK(users.add(std::make_shared<FakeSession>(2), "holmes") == nullptr);
+        CHECK(users.add(session, 111, "holmes") != nullptr);
+        CHECK(users.add(session, 117, "watson") == nullptr);
+        CHECK(users.add(std::make_shared<FakeSession>(2), 111, "holmes") == nullptr);
         CHECK(users.size() == 1);
     }
 
     void removeFreesNickname()
     {
         metaverse::UserManager users;
-        users.add(std::make_shared<FakeSession>(1), "holmes");
+        users.add(std::make_shared<FakeSession>(1), 111, "holmes");
 
         users.remove(1);
         users.remove(1);
         CHECK(users.size() == 0);
         CHECK(!users.isNicknameTaken("holmes"));
-        CHECK(users.add(std::make_shared<FakeSession>(2), "holmes") != nullptr);
+        CHECK(users.add(std::make_shared<FakeSession>(2), 111, "holmes") != nullptr);
     }
 
     void broadcastSkipsExcept()
@@ -138,8 +139,8 @@ namespace
         metaverse::UserManager users;
         auto first = std::make_shared<FakeSession>(1);
         auto second = std::make_shared<FakeSession>(2);
-        auto sender = users.add(first, "holmes");
-        users.add(second, "watson");
+        auto sender = users.add(first, 111, "holmes");
+        users.add(second, 117, "watson");
 
         Notice notice;
         notice.text = "The game is afoot";
@@ -156,7 +157,7 @@ namespace
     {
         metaverse::UserManager users;
         auto session = std::make_shared<FakeSession>(1);
-        users.add(session, "holmes");
+        users.add(session, 111, "holmes");
 
         Notice notice;
         notice.text = std::string(realtimenet::maxPacketSize, 'x');
@@ -168,7 +169,7 @@ namespace
     {
         metaverse::UserManager users;
         auto session = std::make_shared<FakeSession>(1);
-        auto user = users.add(session, "holmes");
+        auto user = users.add(session, 111, "holmes");
         session->connection = nullptr;
 
         Notice notice;

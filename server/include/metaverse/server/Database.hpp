@@ -63,10 +63,9 @@ namespace metaverse
                 {
                     std::optional<Result> result;
                     runTransaction(connection, [&](pqxx::work &work) { result.emplace(job(work)); });
-                    m_postCallback(
-                        [callback = std::move(callback), result = std::move(result)]() mutable {
-                            callback(std::move(result));
-                        });
+                    m_postCallback([callback = std::move(callback), result = std::move(result)]() mutable {
+                        callback(std::move(result));
+                    });
                 }
             });
         }

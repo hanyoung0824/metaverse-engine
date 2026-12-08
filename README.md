@@ -23,10 +23,27 @@ client/                 엔진 클라이언트 (TypeScript, 예정)
 ```
 
 현재 서버에 있는 것:
-- `EngineServer`: 로그인(`c2s::Login`)을 받아 세션과 `User`를 만들고, 세션이 끝나면 지움. 게임 규칙은 끼운 `Cartridge`에 맡김
+- `EngineServer`: 게스트, 구글 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 `User`를 만들어 입장시킴. 게임 규칙은 끼운 `Cartridge`에 맡김
 - `Cartridge`: 콘텐츠가 구현하는 인터페이스. 패킷 등록과 입장, 퇴장 훅
 - `Database`: PostgreSQL 작업을 DB 스레드에서 차례로 실행하고, 콜백은 네트워크 스레드에서 실행함
-- `User`(세션에 묶인 입장 사용자), `UserManager`(사용자 목록, 닉네임 중복 확인, 브로드캐스트)
+- `User`(세션에 묶인 입장 사용자, 계정 id `getUserId()`), `UserManager`(입장한 사용자 목록, 닉네임 중복 확인, 브로드캐스트)
+
+## 로그인
+
+계정은 DB에 있으므로 로그인하려면 `"database"` 설정이 필요합니다. 사용자 ID는 DB의 `account_id`입니다.
+
+| 순서 | 클라이언트 → 서버 | 서버 → 클라이언트 |
+|---|---|---|
+| 1 | `GuestLogin(게스트 토큰)` 또는 `GoogleLogin(구글 ID 토큰)` | `LoginResult(결과, userId, 닉네임, 새 게스트 토큰)` |
+| 2 | 닉네임이 비어 있으면 `SetNickname(닉네임)` | `SetNicknameResult`. 성공하면 입장 (`onUserEntered`) |
+| 언제든 | `LinkGoogle(구글 ID 토큰)` | `LinkGoogleResult` |
+
+- 게스트: 토큰을 비워 보내면 새 계정을 만들고 무작위 게스트 토큰을 한 번 돌려줍니다. 클라이언트가 보관했다가 다음에 보내면 같은 계정입니다. DB에는 토큰의 SHA-256만 둡니다
+- 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 새 계정을 만들고 구글 계정 id(`sub`)를 연결합니다. 토큰 자체는 저장하지 않습니다
+- 연동: 게스트로 로그인한 상태에서 `LinkGoogle`을 보내면 그 구글 계정이 게스트 계정에 연결되어, 그 뒤로는 구글 로그인으로 같은 계정에 들어옵니다
+- 같은 계정은 한 번에 한 연결만 (`AccountInUse`). 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
+- 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
+
 
 ## 카트리지 만들기
 
@@ -116,6 +133,8 @@ m_engine->getDatabase().execute(
 	"cartridge": "marmalade-street",
 	// 빼면 DB 없이 실행. 환경 변수 DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
 	"database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
+	// 있으면 구글 로그인과 연동을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
+	"auth": { "google": { "clientId": "....apps.googleusercontent.com" } },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
 	"network": { "transport": "websocket" },
 	// 빼면 콘솔에 info부터. "network"는 realtime-net, "app"은 엔진과 카트리지 로그
@@ -127,7 +146,7 @@ m_engine->getDatabase().execute(
 
 | 파일 | 쓰는 곳 |
 |---|---|
-| `hello-cartridge/server/server-config.jsonc` | hello 서버 |
+| `hello-cartridge/server/server-config.jsonc` | hello 서버 (개발용 DB 연결) |
 | `hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
 | `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
 

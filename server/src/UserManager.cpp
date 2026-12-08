@@ -4,20 +4,21 @@
 
 namespace metaverse
 {
-    std::shared_ptr<User> UserManager::add(const std::shared_ptr<realtimenet::Session> &session, std::string nickname)
+    std::shared_ptr<User> UserManager::add(const std::shared_ptr<realtimenet::Session> &session, UserId userId,
+                                           std::string nickname)
     {
         if (m_users.contains(session->getId()) || isNicknameTaken(nickname))
         {
             return nullptr;
         }
 
-        auto user = std::make_shared<User>(session, std::move(nickname));
-        m_users.emplace(user->getId(), user);
-        m_idsByNickname.emplace(user->getNickname(), user->getId());
+        auto user = std::make_shared<User>(session, userId, std::move(nickname));
+        m_users.emplace(user->getSessionId(), user);
+        m_idsByNickname.emplace(user->getNickname(), user->getSessionId());
         return user;
     }
 
-    void UserManager::remove(User::UserId id)
+    void UserManager::remove(User::SessionId id)
     {
         const auto it = m_users.find(id);
 
@@ -30,7 +31,7 @@ namespace metaverse
         m_users.erase(it);
     }
 
-    std::shared_ptr<User> UserManager::find(User::UserId id) const
+    std::shared_ptr<User> UserManager::find(User::SessionId id) const
     {
         const auto it = m_users.find(id);
         return it != m_users.end() ? it->second : nullptr;

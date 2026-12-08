@@ -124,7 +124,8 @@ namespace
         metaverse::Database database(callbacks.poster());
         CHECK(database.start(url));
 
-        const std::string nickname = "dbtest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        const std::string nickname =
+            "dbtest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         std::optional<bool> inserted;
         std::optional<std::optional<long long>> found;
 

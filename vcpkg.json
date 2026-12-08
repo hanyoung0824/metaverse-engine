@@ -2,9 +2,15 @@
   "name": "metaverse-engine",
   "version": "0.1.0",
   "dependencies": [
-    "boost-asio",
+    {
+      "name": "boost-asio",
+      "features": [
+        "ssl"
+      ]
+    },
     "boost-beast",
     "libpqxx",
+    "openssl",
     "nlohmann-json",
     "spdlog"
   ],

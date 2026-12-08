@@ -4,8 +4,8 @@
 
 namespace metaverse
 {
-    User::User(std::shared_ptr<realtimenet::Session> session, std::string nickname)
-        : m_session(std::move(session)), m_nickname(std::move(nickname))
+    User::User(std::shared_ptr<realtimenet::Session> session, UserId userId, std::string nickname)
+        : m_session(std::move(session)), m_userId(userId), m_nickname(std::move(nickname))
     {
     }
 
