@@ -39,33 +39,33 @@ namespace
     constexpr unsigned short port = 23517;
 
     const char *logSection = R"("log": {
-        "engine": { "console": { "level": "warning" } },
+        "network": { "console": { "level": "warning" } },
         "app": { "console": { "level": "warning" } }
     })";
 
-    std::filesystem::path writeConfig(const std::string &name, const std::string &engine)
+    // 적지 않은 항목은 realtime-net 기본값
+    std::filesystem::path writeConfig(const std::string &name, const std::string &network)
     {
         const auto path = std::filesystem::temp_directory_path() / name;
-        std::ofstream(path) << "{ \"engine\": " << engine << ", " << logSection << " }";
+        std::ofstream(path) << "{ \"network\": " << network << ", " << logSection << " }";
         return path;
     }
 
     std::filesystem::path writeServerConfig()
     {
         return writeConfig("metaverse-engine-test-server.json", R"({
-            "transport": "websocket", "port": )" + std::to_string(port) + R"(,
-            "heartbeat": { "intervalSeconds": 10, "timeoutSeconds": 30 },
+            "transport": "websocket", "port": )" + std::to_string(port) +
+                                                                    R"(,
             "session": { "resumeTimeoutSeconds": 0 },
-            "closeTimeoutSeconds": 1, "sendQueueLimitKB": 1024,
-            "receiveLimit": { "packetsPerSecond": 100 },
-            "statsIntervalSeconds": 0, "loginTimeoutSeconds": 30, "maxConnections": 100
+            "closeTimeoutSeconds": 1, "statsIntervalSeconds": 0, "maxConnections": 100
         })");
     }
 
     std::filesystem::path writeClientConfig()
     {
         return writeConfig("metaverse-engine-test-client.json", R"({
-            "transport": "websocket", "host": "127.0.0.1", "port": )" + std::to_string(port) + R"(,
+            "transport": "websocket", "port": )" + std::to_string(port) +
+                                                                    R"(,
             "closeTimeoutSeconds": 1, "connectTimeoutSeconds": 2,
             "reconnectMaxDelaySeconds": 0, "tickIntervalMs": 10
         })");
@@ -216,8 +216,7 @@ namespace
     }
 
     // 클라이언트 프로세스를 띄우고 끝날 때까지 기다림. 서버가 아직 열리지 않았으면 다시 시도함
-    int spawnClient(const std::string &exe, const std::string &config, const std::string &nickname,
-                    bool stay = false)
+    int spawnClient(const std::string &exe, const std::string &config, const std::string &nickname, bool stay = false)
     {
         std::string command = quote(exe) + " client " + quote(config) + ' ' + quote(nickname);
 

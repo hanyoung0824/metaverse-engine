@@ -1,33 +1,9 @@
 // hello 카트리지 서버 설정: metaverse_server cartridges/hello/server-config.jsonc
+// 적지 않은 항목은 기본값을 씀. 항목과 기본값은 엔진 README의 "설정 파일" 참고
 {
-	// 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 이 파일 기준 경로
 	"cartridge": "hello",
-	"engine": {
-		// 브라우저 클라이언트가 붙으므로 websocket
-		"transport": "websocket",
-		"port": 12345,
-		// Ping 간격과 끊기까지 기다리는 시간. 0이면 끔
-		"heartbeat": { "intervalSeconds": 10, "timeoutSeconds": 30 },
-		// 끊긴 세션을 재접속용으로 남겨 두는 시간
-		"session": { "resumeTimeoutSeconds": 30 },
-		// 닫을 때 남은 데이터를 보내며 기다리는 최대 시간
-		"closeTimeoutSeconds": 5,
-		// 연결당 못 보낸 데이터 상한. 넘으면 끊음
-		"sendQueueLimitKB": 1024,
-		// 연결당 초당 받는 패킷 상한. 넘으면 끊음
-		"receiveLimit": { "packetsPerSecond": 100 },
-		// 서버 상태 로그 간격. 0이면 끔
-		"statsIntervalSeconds": 60,
-		// 접속 후 로그인까지 기다리는 시간. 0이면 제한 없음
-		"loginTimeoutSeconds": 30,
-		"maxConnections": 10000
-	},
-	// DB 접속 문자열(개발용 DB: 엔진 폴더에서 docker compose up -d). 빼면 DB 없이 실행
-	// 환경 변수 DATABASE_URL이 있으면 그 값이 우선. 운영 서버 비밀번호는 파일에 두지 말고 환경 변수로 넘김
-	// "database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
-	// level: debug, info, warning, error
-	"log": {
-		"engine": { "console": { "level": "info" } },
-		"app": { "console": { "level": "info" } }
-	}
+	// 브라우저 클라이언트가 붙으므로 websocket
+	"network": { "transport": "websocket" }
+	// DB를 쓰려면 (개발용 DB: 엔진 폴더에서 docker compose up -d)
+	// "database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" }
 }

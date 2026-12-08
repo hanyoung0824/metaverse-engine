@@ -83,15 +83,7 @@ metaverse_add_cartridge(marmalade_cartridge NAME marmalade-street SOURCES Marmal
 build/linux-debug/metaverse_server build/linux-debug/cartridges/marmalade-street/server-config.jsonc
 ```
 
-```jsonc
-{
-	// 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 설정 파일 기준 경로 (예: "../my/libfoo.so")
-	"cartridge": "marmalade-street",
-	// 빼면 DB 없이 실행. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
-	"database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
-	"engine": { ... }
-}
-```
+설정 파일 항목은 아래 "설정 파일"을 봅니다.
 
 - 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨
@@ -110,6 +102,33 @@ m_engine->getDatabase().execute(
 - Windows에서 카트리지 DLL을 불러오는 것은 아직 확인하지 않음
 
 예정: 공간, 엔티티, 틱 루프, AOI, 이동 동기화, 클라이언트의 장면 동기화, 보간, 입력, 카메라, 아바타, 기본 UI
+
+## 설정 파일
+
+서버 설정 파일은 카트리지마다 하나씩, 카트리지 폴더에 `server-config.jsonc`로 둡니다. 빌드하면 `cartridges/<이름>/`로 복사됩니다.
+모든 항목에 기본값이 있어 바꿀 값만 적으면 되고, 모르는 키가 있으면 오타로 보고 시작하지 않습니다.
+
+```jsonc
+{
+	// 필수. 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 파일 기준 경로 (예: "../my/foo.so")
+	"cartridge": "marmalade-street",
+	// 빼면 DB 없이 실행. 환경 변수 DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
+	"database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
+	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
+	"network": { "transport": "websocket" },
+	// 빼면 콘솔에 info부터. "network"는 realtime-net, "app"은 엔진과 카트리지 로그
+	"log": { "app": { "console": { "level": "debug" } } }
+}
+```
+
+`"network"`, `"log"`의 전체 항목과 기본값은 [realtime-net README](https://github.com/hanyoung0824/realtime-net#설정-파일)에 있습니다.
+
+| 파일 | 쓰는 곳 |
+|---|---|
+| `examples/hello-cartridge/server-config.jsonc` | hello 서버 |
+| `examples/hello-cartridge/loadtest/loadtest-server-config.jsonc` | 부하 테스트용 hello 서버 (TCP, 수신 제한 높임) |
+| `examples/hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
+| `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
 
 ## 받기
 
@@ -143,7 +162,7 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/meta
 
 ## 예제 실행
 
-hello 카트리지 설정은 포트 12345, WebSocket입니다.
+hello 서버는 포트 12345, WebSocket으로 뜹니다.
 
 ```
 cd build/linux-debug

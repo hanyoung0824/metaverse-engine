@@ -1,26 +1,13 @@
 // 부하 테스트용 서버 설정: metaverse_server cartridges/hello/loadtest-server-config.jsonc
-// 항목 설명은 ../server-config.jsonc 참고. 봇은 TCP로만 붙음
+// 봇은 TCP로만 붙고 재접속하지 않으며, 한 봇이 초당 여러 번 보내므로 수신 제한을 높임
 {
 	"cartridge": "hello",
-	"engine": {
+	"network": {
 		"transport": "tcp",
-		"port": 12345,
-		"heartbeat": { "intervalSeconds": 10, "timeoutSeconds": 30 },
-		// 봇은 재접속하지 않음
 		"session": { "resumeTimeoutSeconds": 0 },
-		"closeTimeoutSeconds": 5,
-		"sendQueueLimitKB": 1024,
 		"receiveLimit": { "packetsPerSecond": 1000 },
-		"statsIntervalSeconds": 1,
-		"loginTimeoutSeconds": 30,
-		"maxConnections": 10000
+		"statsIntervalSeconds": 1
 	},
-	"log": {
-		"engine": {
-			"console": { "level": "info" }
-		},
-		"app": {
-			"console": { "level": "warning" }
-		}
-	}
+	// 봇 입장, 퇴장 로그는 끔
+	"log": { "app": { "console": { "level": "warning" } } }
 }

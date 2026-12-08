@@ -1,10 +1,11 @@
 // 엔진 서버 실행 파일 metaverse_server의 main()
 // 사용법: metaverse_server [config]   (기본값: 실행 파일 옆의 server-config.jsonc)
 //
-// 설정 파일의 엔진 항목
+// 설정 파일의 최상위 항목 (모르는 키가 있으면 오타로 보고 시작하지 않음)
 //   "cartridge": 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 설정 파일 기준 경로
 //   "database": { "url": ... } 있으면 DB에 접속함. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
 //               운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
+//   "network", "log": realtime-net이 읽음
 
 #include "CartridgeLibrary.hpp"
 #include "metaverse/server/EngineServer.hpp"
@@ -44,6 +45,21 @@ namespace
             return std::nullopt;
         }
 
+        if (!config.is_object())
+        {
+            std::cerr << "config: must be an object\n";
+            return std::nullopt;
+        }
+
+        for (const auto &[key, value] : config.items())
+        {
+            if (key != "cartridge" && key != "database" && key != "network" && key != "log")
+            {
+                std::cerr << "config: unknown key \"" << key << "\"\n";
+                return std::nullopt;
+            }
+        }
+
         EngineSettings settings;
 
         const auto cartridge = config.find("cartridge");
@@ -71,7 +87,8 @@ namespace
 
         const auto url = database->is_object() ? database->find("url") : database->end();
 
-        if (!database->is_object() || (url != database->end() && !url->is_string()))
+        if (!database->is_object() || database->size() != (url == database->end() ? 0u : 1u) ||
+            (url != database->end() && !url->is_string()))
         {
             std::cerr << "config: \"database\" must be an object with a string \"url\"\n";
             return std::nullopt;
