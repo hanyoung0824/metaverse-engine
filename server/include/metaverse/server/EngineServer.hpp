@@ -16,10 +16,10 @@
 
 namespace metaverse
 {
-    // 엔진 서버. 로그인 서버(metaverse_login)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를
-    // 만들어 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함 게임
-    // 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두 네트워크
-    // 스레드에서 호출
+    // 엔진 서버. 로그인 서버(metaverse-engine/login)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면
+    // User를 만들어 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가
+    // 필요함 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두
+    // 네트워크 스레드에서 호출
     class EngineServer final : public realtimenet::Server
     {
     public:

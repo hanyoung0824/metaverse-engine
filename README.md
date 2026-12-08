@@ -16,7 +16,7 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── include/metaverse/server/  공개 헤더
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
-login/                  로그인 서버 (C++, HTTP, 실행 파일 metaverse_login). 게스트, 구글 로그인, 계정 연동, 입장권
+login/                  로그인 서버 (TypeScript, Node, Fastify). 게스트, 구글 로그인, 계정 연동, 입장권
 cmake/                  metaverse_add_cartridge()
 database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식, 로그인 토큰, 입장권)
 compose.yaml            개발용 PostgreSQL
@@ -33,7 +33,7 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 
 로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(개발용은 `metaverse_account_dev`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
 
-- 로그인 서버 `metaverse_login` (HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
+- 로그인 서버 `login/` (Node, HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
 - 게임 서버 `metaverse_server` (WebSocket): 입장권만 확인하고 닉네임, 입장을 처리함. 쿠키나 구글은 모름
 
 ```
@@ -42,7 +42,7 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 브라우저 ──TicketLogin(입장권)─────────────▶ 게임 서버     LoginResult(userId, 방식, 닉네임)
 ```
 
-로그인 서버 API (`login/src/LoginServer.hpp`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
+로그인 서버 API (`login/src/app.ts`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
@@ -207,7 +207,7 @@ m_engine->getAccountDatabase().execute(
 | `hello-cartridge/server/server-config.jsonc` | hello 서버 (개발용 DB 연결) |
 | `hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
 | `marmalade-street/server/server-config.jsonc` | 마멀레이드 거리 서버 (개발용 DB 연결) |
-| `metaverse-engine/login/login-config.jsonc` | 로그인 서버 (포트 8080, 개발용 DB, 구글 client ID). 빌드하면 `metaverse_login` 옆으로 복사 |
+| `metaverse-engine/login/login-config.jsonc` | 로그인 서버 (포트 8080, 개발용 DB, 구글 client ID). 항목은 `login/src/main.ts` 맨 위 |
 
 ## 받기
 
@@ -247,14 +247,16 @@ METAVERSE_TEST_DATABASE_URL=postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
 
-개발 중에 띄우는 것 (빌드 폴더에서):
+개발 중에 띄우는 것:
 
 ```
-./metaverse_login                                                # 로그인 서버, 127.0.0.1:8080
-./metaverse_server cartridges/marmalade-street/server-config.jsonc   # 게임 서버, 12345
+cd login && npm install && npm start      # 로그인 서버, 127.0.0.1:8080 (Node 22.18 이상, TS를 그대로 실행)
+cd build/linux-debug && ./metaverse_server cartridges/marmalade-street/server-config.jsonc   # 게임 서버, 12345
 ```
+
+로그인 서버 확인: `cd login && npm run check && METAVERSE_TEST_DATABASE_URL=... npm test`
 
 ## 기술
 
-- 서버: C++, realtime-net (WebSocket)
+- 서버: C++, realtime-net (WebSocket). 로그인 서버는 TypeScript (Node, Fastify, pg, google-auth-library)
 - 클라이언트: TypeScript, Vite, 3D 라이브러리 (Babylon.js 또는 three.js, 미정)

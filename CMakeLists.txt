@@ -29,7 +29,6 @@ endif()
 
 add_subdirectory(protocol)
 add_subdirectory(server)
-add_subdirectory(login)
 
 # 함께 빌드할 카트리지 폴더. 여럿이면 ;로 구분. 상대 경로는 이 저장소 기준. 비우면 엔진만 빌드함
 #   -DMETAVERSE_CARTRIDGE="../hello-cartridge;../marmalade-street"

@@ -387,31 +387,43 @@ namespace
 
         metaverse::UserId newGuest()
         {
-            pqxx::work work(m_connection);
-            const metaverse::UserId userId = metaverse::accounts::createGuest(work).first.userId;
-            work.commit();
-            return userId;
+            return newAccount(metaverse::AuthProvider::Guest, "engine-test-" + std::to_string(++m_count));
         }
 
         metaverse::UserId newGoogle(const std::string &subject)
         {
-            pqxx::work work(m_connection);
-            const metaverse::UserId userId =
-                metaverse::accounts::create(work, metaverse::AuthProvider::Google, subject).userId;
-            work.commit();
-            return userId;
+            return newAccount(metaverse::AuthProvider::Google, subject);
         }
 
+        // 로그인 서버의 issueTicket과 같음. 입장권 값은 아무 문자열이어도 되고 DB에는 해시만 둠
         std::string issue(metaverse::UserId userId, std::chrono::seconds lifetime = std::chrono::seconds(60))
         {
+            const std::string ticket = "ticket-" + std::to_string(userId) + '-' + std::to_string(++m_count) + '-' +
+                                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
             pqxx::work work(m_connection);
-            std::string ticket = metaverse::accounts::issueTicket(work, userId, lifetime);
+            work.exec(
+                "INSERT INTO login_tickets (ticket_hash, account_id, expires_at) "
+                "VALUES ($1, $2, now() + make_interval(secs => $3))",
+                pqxx::params{metaverse::accounts::hashToken(ticket), userId, static_cast<double>(lifetime.count())});
             work.commit();
             return ticket;
         }
 
     private:
+        metaverse::UserId newAccount(metaverse::AuthProvider provider, const std::string &subject)
+        {
+            pqxx::work work(m_connection);
+            const auto userId = work.query_value<metaverse::UserId>(
+                "INSERT INTO accounts (provider, subject) VALUES ($1, $2) RETURNING account_id",
+                pqxx::params{static_cast<std::int16_t>(provider),
+                             subject + '-' +
+                                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())});
+            work.commit();
+            return userId;
+        }
+
         pqxx::connection m_connection;
+        int m_count = 0;
     };
 
     int runClientProcess(int argc, char *argv[])

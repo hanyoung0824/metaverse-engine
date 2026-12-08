@@ -52,7 +52,7 @@ namespace metaverse
         return provider == AuthProvider::Google;
     }
 
-    // 입장권: 로그인 서버(metaverse_login)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트, base64url)
+    // 입장권: 로그인 서버(metaverse-engine/login)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트, base64url)
     // 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함. 잠깐(기본 1분)만 쓸 수 있음
     constexpr std::size_t maxTicketBytes = 64;
 

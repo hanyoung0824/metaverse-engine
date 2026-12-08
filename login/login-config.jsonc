@@ -1,4 +1,4 @@
-// 개발용 로그인 서버 설정. 항목 설명은 src/LoginMain.cpp 맨 위
+// 개발용 로그인 서버 설정. 항목 설명은 src/main.ts 맨 위
 {
     "listen": { "address": "127.0.0.1", "port": 8080 },
     "database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },

@@ -5,14 +5,6 @@ if(MSVC)
 endif()
 add_test(NAME metaverse_server_tests COMMAND metaverse_server_tests)
 
-find_package(OpenSSL REQUIRED)
-
-# 엔진 내부(src/)를 직접 시험함. 엔진 라이브러리는 모든 심볼을 내보냄
-add_executable(metaverse_google_id_token_tests GoogleIdTokenTests.cpp TestJwt.hpp)
-target_include_directories(metaverse_google_id_token_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-target_link_libraries(metaverse_google_id_token_tests PRIVATE metaverse::server OpenSSL::Crypto)
-add_test(NAME metaverse_google_id_token_tests COMMAND metaverse_google_id_token_tests)
-
 # METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
 add_executable(metaverse_engine_server_tests EngineServerTests.cpp)
 target_include_directories(metaverse_engine_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
