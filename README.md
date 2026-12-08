@@ -19,7 +19,7 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 cmake/                  metaverse_add_cartridge()
 database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
 compose.yaml            개발용 PostgreSQL
-client/                 엔진 클라이언트 (TypeScript, 예정)
+client/                 엔진 클라이언트 라이브러리 (TypeScript, @metaverse/client)
 ```
 
 현재 서버에 있는 것:
@@ -44,6 +44,35 @@ client/                 엔진 클라이언트 (TypeScript, 예정)
 - 같은 계정은 한 번에 한 연결만 (`AccountInUse`). 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
 
+## 클라이언트 라이브러리
+
+`client/`는 브라우저 게임 클라이언트가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없고, 게임 클라이언트는 카트리지 저장소에 둡니다.
+npm에 올리지 않고, 게임 클라이언트가 `"@metaverse/client": "file:../../metaverse-engine/client"`로 옆 폴더의 TS 소스를 그대로 가져갑니다.
+
+- `EngineClient`: 접속, 게스트와 구글 로그인, 구글 연동, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
+- `Connection`: realtime-net 규칙 그대로. ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
+- `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, uint64는 bigint, 문자열은 UTF-8)
+- `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김
+
+```ts
+const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVersion: 1 });
+client.onEntered = (user) => console.log(`${user.nickname} 입장`);
+await client.connect();
+const login = await client.loginAsGuest(savedGuestToken);
+if (login.guestToken) save(login.guestToken);
+if (!login.nickname) await client.setNickname('셜록');
+```
+
+엔진 패킷이나 realtime-net 제어 패킷을 바꾸면 `client/src`도 같이 바꿉니다. 테스트는 Node 22 이상에서 돌립니다.
+
+```
+cd client
+npm install
+npm run check
+npm test
+# 실제 서버로 로그인 흐름까지 (DB가 켜진 hello-cartridge 서버를 띄운 뒤)
+METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 npm test
+```
 
 ## 카트리지 만들기
 
