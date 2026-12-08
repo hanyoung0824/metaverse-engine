@@ -1,5 +1,5 @@
 -- 2026-12-08 이전에 만든 DB에 넣음: 로그인 방식 테이블, 계정당 방식 하나
--- psql "$DATABASE_URL" -f database/migrations/2026-12-08-auth-providers.sql
+-- psql "$ACCOUNT_DATABASE_URL" -f database/migrations/2026-12-08-auth-providers.sql
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS auth_providers (

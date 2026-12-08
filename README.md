@@ -162,7 +162,7 @@ m_engine->getAccountDatabase().execute(
 	"cartridge": "marmalade-street",
 	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가)
 	// 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
-	"database": { "account": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account_dev" },
+	"database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },
 	// 있으면 구글 로그인과 연동을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
 	"auth": { "google": { "clientId": "....apps.googleusercontent.com" } },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
@@ -194,13 +194,13 @@ Docker로 PostgreSQL을 띄웁니다. 처음 만들 때 `database/schema.sql`이
 
 ```
 docker compose up -d
-# postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account_dev
+# postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev
 ```
 
 스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 둡니다.
 
 ```
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse -d metaverse < database/migrations/<파일>.sql
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse_dev -d metaverse_account_dev < database/migrations/<파일>.sql
 ```
 
 로그인 방식은 `auth_providers`에 한 행씩 있고, `auth_identities`가 (방식, 그 방식의 사용자 id)를 계정에 연결합니다. 한 계정에는 방식마다 하나만 연결됩니다.
@@ -213,7 +213,7 @@ CMake(3.27 이상), C++20 컴파일러, vcpkg를 씁니다.
 export VCPKG_ROOT=<vcpkg 설치 경로>
 cmake --preset linux-debug
 cmake --build --preset linux-debug
-METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account_dev ctest --test-dir build/linux-debug
+METAVERSE_TEST_DATABASE_URL=postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev ctest --test-dir build/linux-debug
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.

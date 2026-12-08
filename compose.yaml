@@ -1,12 +1,12 @@
 # 개발용 PostgreSQL. `docker compose up -d`로 띄움
 # 처음 만들 때만 database/schema.sql을 실행함. 스키마를 다시 넣으려면 `docker compose down -v`로 데이터까지 지움
-# 계정 DB(모든 게임이 같이 씀). 접속 문자열: postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account_dev
+# 계정 DB(모든 게임이 같이 씀). 접속 문자열: postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: metaverse
-      POSTGRES_PASSWORD: metaverse
+      POSTGRES_USER: metaverse_dev
+      POSTGRES_PASSWORD: metaverse_dev
       POSTGRES_DB: metaverse_account_dev
     ports:
       - "127.0.0.1:5432:5432"
@@ -14,7 +14,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U metaverse -d metaverse_account_dev"]
+      test: ["CMD-SHELL", "pg_isready -U metaverse_dev -d metaverse_account_dev"]
       interval: 2s
       timeout: 3s
       retries: 15
