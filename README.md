@@ -30,7 +30,7 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 
 ## 로그인
 
-계정은 DB에 있으므로 로그인하려면 `"database"` 설정이 필요합니다. 사용자 ID는 DB의 `account_id`입니다.
+계정은 모든 게임이 같이 쓰는 계정 DB(`metaverse_account`)에 있으므로 로그인하려면 `"database": { "account": ... }` 설정이 필요합니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
 
 | 순서 | 클라이언트 → 서버 | 서버 → 클라이언트 |
 |---|---|---|
@@ -136,10 +136,10 @@ build/linux-debug/metaverse_server build/linux-debug/cartridges/marmalade-street
 - 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨
 - 닉네임 규칙(`isValidNickname`): 1~12글자, 제어 문자 없음, 앞뒤 공백 없음
-- DB: 핸들러에서 `engine.getDatabase().execute(job, callback)`을 씀
+- 계정 DB: 핸들러에서 `engine.getAccountDatabase().execute(job, callback)`을 씀. 계정 DB는 모든 게임이 같이 쓰므로 게임 데이터 테이블은 두지 않음 (게임 DB는 예정)
 
 ```cpp
-m_engine->getDatabase().execute(
+m_engine->getAccountDatabase().execute(
     [id](pqxx::work &work) { return work.query_value<std::string>("SELECT options FROM accounts WHERE account_id = $1", pqxx::params{id}); },
     [user](std::optional<std::string> options) { /* 네트워크 스레드. 실패하면 nullopt */ });
 ```
@@ -160,8 +160,9 @@ m_engine->getDatabase().execute(
 {
 	// 필수. 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 파일 기준 경로 (예: "../my/foo.so")
 	"cartridge": "marmalade-street",
-	// 빼면 DB 없이 실행. 환경 변수 DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
-	"database": { "url": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse" },
+	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가)
+	// 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
+	"database": { "account": "postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account" },
 	// 있으면 구글 로그인과 연동을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
 	"auth": { "google": { "clientId": "....apps.googleusercontent.com" } },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
@@ -193,7 +194,7 @@ Docker로 PostgreSQL을 띄웁니다. 처음 만들 때 `database/schema.sql`이
 
 ```
 docker compose up -d
-# postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse
+# postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account
 ```
 
 스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 둡니다.
@@ -212,7 +213,7 @@ CMake(3.27 이상), C++20 컴파일러, vcpkg를 씁니다.
 export VCPKG_ROOT=<vcpkg 설치 경로>
 cmake --preset linux-debug
 cmake --build --preset linux-debug
-METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse ctest --test-dir build/linux-debug
+METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:metaverse@127.0.0.1:5432/metaverse_account ctest --test-dir build/linux-debug
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.

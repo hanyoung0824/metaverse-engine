@@ -3,7 +3,8 @@
 //
 // 설정 파일의 최상위 항목 (모르는 키가 있으면 오타로 보고 시작하지 않음)
 //   "cartridge": 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 설정 파일 기준 경로
-//   "database": { "url": ... } 있으면 DB에 접속함. 환경 변수 DATABASE_URL이 있으면 그 값이 우선
+//   "database": { "account": ... } 계정 DB 접속 문자열. 모든 게임이 같이 쓰는 계정 DB(metaverse_account)
+//               환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
 //               운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
 //   "auth": { "google": { "clientId": ... } } 있으면 구글 로그인을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
 //   "network", "log": realtime-net이 읽음
@@ -27,8 +28,8 @@ namespace
     struct EngineSettings
     {
         std::filesystem::path cartridgePath;
-        // 비어 있으면 DB 없이 실행
-        std::string databaseUrl;
+        // 비어 있으면 DB 없이 실행 (로그인 불가)
+        std::string accountDatabaseUrl;
         // 비어 있으면 구글 로그인을 받지 않음
         std::string googleClientId;
     };
@@ -95,31 +96,28 @@ namespace
             }
         }
 
-        if (const char *url = std::getenv("DATABASE_URL"); url && *url)
-        {
-            settings.databaseUrl = url;
-            return settings;
-        }
-
         const auto database = config.find("database");
 
-        if (database == config.end())
+        if (database != config.end())
         {
-            return settings;
+            const auto account = database->is_object() ? database->find("account") : database->end();
+
+            if (!database->is_object() || database->size() != (account == database->end() ? 0u : 1u) ||
+                (account != database->end() && !account->is_string()))
+            {
+                std::cerr << "config: \"database\" must look like { \"account\": \"postgresql://...\" }\n";
+                return std::nullopt;
+            }
+
+            if (account != database->end())
+            {
+                settings.accountDatabaseUrl = account->get<std::string>();
+            }
         }
 
-        const auto url = database->is_object() ? database->find("url") : database->end();
-
-        if (!database->is_object() || database->size() != (url == database->end() ? 0u : 1u) ||
-            (url != database->end() && !url->is_string()))
+        if (const char *url = std::getenv("ACCOUNT_DATABASE_URL"); url && *url)
         {
-            std::cerr << "config: \"database\" must be an object with a string \"url\"\n";
-            return std::nullopt;
-        }
-
-        if (url != database->end())
-        {
-            settings.databaseUrl = url->get<std::string>();
+            settings.accountDatabaseUrl = url;
         }
 
         return settings;
@@ -162,16 +160,16 @@ int main(int argc, char *argv[])
         server.enableGoogleLogin(settings->googleClientId);
     }
 
-    if (!settings->databaseUrl.empty())
+    if (!settings->accountDatabaseUrl.empty())
     {
-        if (!server.startDatabase(settings->databaseUrl))
+        if (!server.startAccountDatabase(settings->accountDatabaseUrl))
         {
             return 1;
         }
     }
     else
     {
-        std::cerr << "No database configured, running without a database\n";
+        std::cerr << "No account database configured, running without login\n";
     }
 
     return server.run();

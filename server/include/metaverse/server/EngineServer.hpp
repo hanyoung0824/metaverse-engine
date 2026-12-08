@@ -20,7 +20,7 @@ namespace metaverse
     struct GoogleIdTokenResult;
 
     // 엔진 서버. 게스트, 구글 로그인을 받아 세션을 시작하고, 닉네임이 정해지면 User를 만들어 입장시킴
-    // 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startDatabase()가 필요함
+    // 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가 필요함
     // 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함
     // 핸들러와 훅은 모두 네트워크 스레드에서 호출
     class EngineServer final : public realtimenet::Server
@@ -32,9 +32,10 @@ namespace metaverse
 
         ~EngineServer() override;
 
-        // DB를 쓰면 run() 전에 호출. 접속을 확인하고 DB 스레드를 시작함
-        // 실패하면 이유를 표준 오류로 출력하고 false. 접속 문자열 예: postgresql://user:pass@host:5432/db
-        bool startDatabase(std::string connectionString)
+        // 계정 DB(모든 게임이 같이 쓰는 metaverse_account). 로그인하려면 run() 전에 호출
+        // 접속을 확인하고 DB 스레드를 시작함. 실패하면 이유를 표준 오류로 출력하고 false
+        // 접속 문자열 예: postgresql://user:pass@host:5432/metaverse_account
+        bool startAccountDatabase(std::string connectionString)
         {
             return m_database.start(std::move(connectionString));
         }
@@ -62,8 +63,9 @@ namespace metaverse
                 });
         }
 
-        // startDatabase()를 부르지 않았으면 execute()한 작업은 버려짐
-        Database &getDatabase()
+        // 계정 DB. 게임 데이터 테이블은 여기에 두지 않음(게임마다 따로 둘 DB를 쓸 것)
+        // startAccountDatabase()를 부르지 않았으면 execute()한 작업은 버려짐
+        Database &getAccountDatabase()
         {
             return m_database;
         }

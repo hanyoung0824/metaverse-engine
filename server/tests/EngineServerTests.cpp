@@ -431,7 +431,7 @@ int main(int argc, char *argv[])
     TestCartridge &cartridge = *ownedCartridge;
     metaverse::EngineServer server(serverConfig, std::move(ownedCartridge));
     CHECK(cartridge.waitFor("loaded"));
-    CHECK(server.startDatabase(databaseUrl));
+    CHECK(server.startAccountDatabase(databaseUrl));
     server.enableGoogleLoginWithKeys(googleClientId, nlohmann::json{{"keys", {google.jwk()}}}.dump());
     std::thread serverThread([&] { server.run(); });
 
