@@ -4,7 +4,7 @@
 //   1. GuestLogin 또는 GoogleLogin → LoginResult (userId, 정해 둔 닉네임, 새 게스트면 게스트 토큰)
 //   2. 닉네임이 비어 있으면 SetNickname → SetNicknameResult
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
-//   로그인한 뒤에는 언제든 LinkGoogle로 게스트 계정에 구글 계정을 연결할 수 있음
+//   로그인한 뒤 게스트라면 LinkGoogle로 구글 계정으로 바꿀 수 있음 (계정 하나에 로그인 수단 하나)
 
 import { definePacket, PacketError } from './packet.js';
 
@@ -55,8 +55,8 @@ export enum LinkGoogleResult {
     Ok = 0,
     InvalidToken = 1,
     NotLoggedIn = 2,
-    AlreadyLinked = 3, // 이 계정에 이미 구글 계정이 연결됨
-    GoogleAccountInUse = 4, // 그 구글 계정은 다른 계정에 연결됨
+    AlreadyLinked = 3, // 게스트 계정이 아님 (이미 구글 등으로 로그인하는 계정)
+    GoogleAccountInUse = 4, // 그 구글 계정으로 이미 다른 계정이 있음
     Unavailable = 5,
 }
 
@@ -131,7 +131,7 @@ export const GoogleLogin = definePacket<{ idToken: string }>('GoogleLogin', Engi
     write: (writer, packet) => writer.writeString(packet.idToken),
 });
 
-// 로그인한 계정(주로 게스트)에 구글 계정을 연결함
+// 게스트 계정을 구글 계정으로 바꿈. 그 뒤로 게스트 토큰은 더 쓸 수 없음
 export const LinkGoogle = definePacket<{ idToken: string }>('LinkGoogle', EnginePacketId.C2S_LinkGoogle, {
     read: (reader) => ({ idToken: reader.readString() }),
     write: (writer, packet) => writer.writeString(packet.idToken),

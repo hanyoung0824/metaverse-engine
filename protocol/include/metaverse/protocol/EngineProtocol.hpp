@@ -61,8 +61,8 @@ namespace metaverse
         Ok = 0,
         InvalidToken = 1,
         NotLoggedIn = 2,
-        AlreadyLinked = 3,      // 이 계정에 이미 구글 계정이 연결됨
-        GoogleAccountInUse = 4, // 그 구글 계정은 다른 계정에 연결됨
+        AlreadyLinked = 3,      // 게스트 계정이 아님 (이미 구글 등으로 로그인하는 계정)
+        GoogleAccountInUse = 4, // 그 구글 계정으로 이미 다른 계정이 있음
         Unavailable = 5,
     };
 

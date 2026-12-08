@@ -17,7 +17,7 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
 cmake/                  metaverse_add_cartridge()
-database/schema.sql     엔진 DB 스키마 (계정, 소셜 로그인 연결)
+database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식)
 compose.yaml            개발용 PostgreSQL
 client/                 엔진 클라이언트 라이브러리 (TypeScript, @metaverse/client)
 ```
@@ -36,11 +36,11 @@ client/                 엔진 클라이언트 라이브러리 (TypeScript, @met
 |---|---|---|
 | 1 | `GuestLogin(게스트 토큰)` 또는 `GoogleLogin(구글 ID 토큰)` | `LoginResult(결과, userId, 닉네임, 새 게스트 토큰)` |
 | 2 | 닉네임이 비어 있으면 `SetNickname(닉네임)` | `SetNicknameResult`. 성공하면 입장 (`onUserEntered`) |
-| 언제든 | `LinkGoogle(구글 ID 토큰)` | `LinkGoogleResult` |
+| 게스트일 때 언제든 | `LinkGoogle(구글 ID 토큰)` | `LinkGoogleResult` |
 
 - 게스트: 토큰을 비워 보내면 새 계정을 만들고 무작위 게스트 토큰을 한 번 돌려줍니다. 클라이언트가 보관했다가 다음에 보내면 같은 계정입니다. DB에는 토큰의 SHA-256만 둡니다
-- 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 새 계정을 만들고 구글 계정 id(`sub`)를 연결합니다. 토큰 자체는 저장하지 않습니다
-- 연동: 게스트로 로그인한 상태에서 `LinkGoogle`을 보내면 그 구글 계정이 게스트 계정에 연결되어, 그 뒤로는 구글 로그인으로 같은 계정에 들어옵니다
+- 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. 토큰 자체는 저장하지 않습니다
+- 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트로 로그인한 상태에서 `LinkGoogle`을 보내면 그 계정이 구글 계정으로 바뀌어, 그 뒤로는 구글 로그인으로 같은 계정에 들어오고 게스트 토큰은 더 쓸 수 없습니다. 게스트가 아닌 계정이면 `AlreadyLinked`, 그 구글 계정으로 이미 다른 계정이 있으면 `GoogleAccountInUse`
 - 같은 계정은 한 번에 한 연결만 (`AccountInUse`). 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
 
@@ -203,7 +203,7 @@ docker compose up -d
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse_dev -d metaverse_account_dev < database/migrations/<파일>.sql
 ```
 
-로그인 방식은 `auth_providers`에 한 행씩 있고, `auth_identities`가 (방식, 그 방식의 사용자 id)를 계정에 연결합니다. 한 계정에는 방식마다 하나만 연결됩니다.
+로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 서버 코드의 `accounts::Provider`와 같아야 합니다.
 
 ## 빌드
 

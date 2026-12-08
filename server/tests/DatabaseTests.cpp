@@ -124,26 +124,21 @@ namespace
         metaverse::Database database(callbacks.poster());
         CHECK(database.start(url));
 
-        const std::string nickname =
+        const std::string subject =
             "dbtest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         std::optional<bool> inserted;
         std::optional<std::optional<long long>> found;
 
         database.execute(
-            [nickname](pqxx::work &work) {
-                const long long id = work.query_value<long long>(
-                    "INSERT INTO accounts (nickname) VALUES ($1) RETURNING account_id", pqxx::params{nickname});
-                work.exec("INSERT INTO auth_identities (provider, subject, account_id) VALUES ('google', $1, $2)",
-                          pqxx::params{nickname, id});
+            [subject](pqxx::work &work) {
+                work.exec("INSERT INTO accounts (provider, subject) VALUES (1, $1)", pqxx::params{subject});
             },
             [&](bool succeeded) { inserted = succeeded; });
 
         database.execute(
-            [nickname](pqxx::work &work) {
+            [subject](pqxx::work &work) {
                 return work.query_value<long long>(
-                    "SELECT a.account_id FROM auth_identities i JOIN accounts a USING (account_id) "
-                    "WHERE i.provider = 'google' AND i.subject = $1",
-                    pqxx::params{nickname});
+                    "SELECT account_id FROM accounts WHERE provider = 1 AND subject = $1", pqxx::params{subject});
             },
             [&](std::optional<long long> id) { found = id; });
 
@@ -151,13 +146,12 @@ namespace
         CHECK(inserted.value_or(false));
         CHECK(found && found->has_value());
 
-        // 지운 계정의 소셜 연결도 함께 지워짐 (ON DELETE CASCADE)
         std::optional<std::optional<long long>> remaining;
         database.execute(
-            [nickname](pqxx::work &work) {
-                work.exec("DELETE FROM accounts WHERE nickname = $1", pqxx::params{nickname});
-                return work.query_value<long long>("SELECT count(*) FROM auth_identities WHERE subject = $1",
-                                                   pqxx::params{nickname});
+            [subject](pqxx::work &work) {
+                work.exec("DELETE FROM accounts WHERE subject = $1", pqxx::params{subject});
+                return work.query_value<long long>("SELECT count(*) FROM accounts WHERE subject = $1",
+                                                   pqxx::params{subject});
             },
             [&](std::optional<long long> count) { remaining = count; });
 
@@ -165,7 +159,7 @@ namespace
         CHECK(*remaining == 0LL);
     }
 
-    // 모르는 로그인 방식, 한 계정에 같은 방식 두 번은 DB가 막음
+    // 모르는 로그인 방식, 같은 (방식, subject)로 두 계정은 DB가 막음
     void identityRules(const std::string &url)
     {
         CallbackQueue callbacks;
@@ -178,14 +172,12 @@ namespace
 
         database.execute(
             [subject](pqxx::work &work) {
-                const long long id =
-                    work.query_value<long long>("INSERT INTO accounts DEFAULT VALUES RETURNING account_id");
-                const auto tryInsert = [&](const std::string &provider, const std::string &value) {
+                const auto tryInsert = [&](int provider) {
                     try
                     {
                         pqxx::subtransaction attempt(work);
-                        attempt.exec("INSERT INTO auth_identities (provider, subject, account_id) VALUES ($1, $2, $3)",
-                                     pqxx::params{provider, value, id});
+                        attempt.exec("INSERT INTO accounts (provider, subject) VALUES ($1, $2)",
+                                     pqxx::params{provider, subject});
                         attempt.commit();
                         return true;
                     }
@@ -195,9 +187,8 @@ namespace
                     }
                 };
 
-                std::vector<bool> results{tryInsert("google", subject), tryInsert("google", subject + "-2"),
-                                          tryInsert("guest", subject), tryInsert("no-such-provider", subject)};
-                work.exec("DELETE FROM accounts WHERE account_id = $1", pqxx::params{id});
+                std::vector<bool> results{tryInsert(1), tryInsert(1), tryInsert(0), tryInsert(99)};
+                work.exec("DELETE FROM accounts WHERE subject = $1", pqxx::params{subject});
                 return results;
             },
             [&](std::optional<std::vector<bool>> results) { accepted = results.value_or(std::vector<bool>{}); });

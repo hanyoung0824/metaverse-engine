@@ -154,11 +154,11 @@ namespace metaverse
                 {
                     outcome.newToken = accounts::makeGuestToken();
                     outcome.account =
-                        accounts::create(work, accounts::guestProvider, accounts::hashGuestToken(outcome.newToken));
+                        accounts::create(work, accounts::Provider::Guest, accounts::hashGuestToken(outcome.newToken));
                 }
                 else
                 {
-                    outcome.account = accounts::login(work, accounts::guestProvider, accounts::hashGuestToken(token));
+                    outcome.account = accounts::login(work, accounts::Provider::Guest, accounts::hashGuestToken(token));
                 }
 
                 return outcome;
@@ -214,11 +214,11 @@ namespace metaverse
     void EngineServer::loginWithGoogleSubject(const std::shared_ptr<realtimenet::Connection> &connection,
                                               std::string subject)
     {
-        // 처음 보는 구글 계정이면 새 계정을 만들고 구글 sub를 연결해 둠
+        // 처음 보는 구글 계정이면 구글 sub로 새 계정을 만듦
         m_database.execute(
             [subject = std::move(subject)](pqxx::work &work) {
-                std::optional<accounts::Account> account = accounts::login(work, accounts::googleProvider, subject);
-                return account ? *account : accounts::create(work, accounts::googleProvider, subject);
+                std::optional<accounts::Account> account = accounts::login(work, accounts::Provider::Google, subject);
+                return account ? *account : accounts::create(work, accounts::Provider::Google, subject);
             },
             [this, connection](std::optional<accounts::Account> account) {
                 if (!account)
@@ -308,9 +308,9 @@ namespace metaverse
 
             m_database.execute(
                 [userId, subject = std::move(verified.subject)](pqxx::work &work) {
-                    return accounts::link(work, userId, accounts::googleProvider, subject);
+                    return accounts::convertGuest(work, userId, accounts::Provider::Google, subject);
                 },
-                [finish, userId](std::optional<accounts::LinkOutcome> outcome) {
+                [finish, userId](std::optional<accounts::ConvertOutcome> outcome) {
                     if (!outcome)
                     {
                         finish(LinkGoogleResult::Unavailable);
@@ -319,14 +319,14 @@ namespace metaverse
 
                     switch (*outcome)
                     {
-                        case accounts::LinkOutcome::Linked:
-                            realtimenet::logInfo("User ", userId, " linked a Google account");
+                        case accounts::ConvertOutcome::Converted:
+                            realtimenet::logInfo("User ", userId, " switched from guest to Google login");
                             finish(LinkGoogleResult::Ok);
                             return;
-                        case accounts::LinkOutcome::AlreadyLinked:
+                        case accounts::ConvertOutcome::NotGuest:
                             finish(LinkGoogleResult::AlreadyLinked);
                             return;
-                        case accounts::LinkOutcome::InUse:
+                        case accounts::ConvertOutcome::InUse:
                             finish(LinkGoogleResult::GoogleAccountInUse);
                             return;
                     }

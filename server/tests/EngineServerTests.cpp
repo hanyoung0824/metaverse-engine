@@ -487,7 +487,8 @@ int main(int argc, char *argv[])
     CHECK(loginOf(runClient(exe, clientConfig, {"google=" + google.sign(otherAudience)})).result ==
           code(metaverse::LoginResult::InvalidToken));
 
-    // 게스트에 구글 연동: 그 뒤 구글 로그인은 게스트 계정으로. 다시 연동하거나 남의 구글 계정이면 거절
+    // 게스트에 구글 연동: 게스트 계정이 구글 계정으로 바뀜. 그 뒤 구글 로그인은 이 계정으로 들어오고 게스트 토큰은 못
+    // 씀 다시 연동하거나(이미 게스트가 아님) 남의 구글 계정이면 거절
     const std::string linkedToken = google.sign(testjwt::googlePayload(googleClientId, "linked-" + suffix));
     const auto linking =
         runClient(exe, clientConfig,
@@ -497,6 +498,11 @@ int main(int argc, char *argv[])
           (std::vector<int>{code(metaverse::LinkGoogleResult::InvalidToken), code(metaverse::LinkGoogleResult::Ok),
                             code(metaverse::LinkGoogleResult::AlreadyLinked)}));
     CHECK(loginOf(runClient(exe, clientConfig, {"google=" + linkedToken})).userId == guest.userId);
+    CHECK(loginOf(runClient(exe, clientConfig, {"guest=" + guest.guestToken})).result ==
+          code(metaverse::LoginResult::InvalidToken));
+    // 구글로 만든 계정은 게스트가 아니므로 다른 구글 계정으로 바꾸지 못함
+    CHECK(resultsOf(runClient(exe, clientConfig, {"google=" + googleToken, "link=" + linkedToken}), "link") ==
+          std::vector<int>{code(metaverse::LinkGoogleResult::AlreadyLinked)});
     CHECK(resultsOf(runClient(exe, clientConfig, {"guest", "link=" + linkedToken}), "link") ==
           std::vector<int>{code(metaverse::LinkGoogleResult::GoogleAccountInUse)});
 

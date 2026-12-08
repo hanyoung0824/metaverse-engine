@@ -147,7 +147,7 @@ export class EngineClient {
         return this.request(this.logins, () => this.connection.send(GoogleLogin, { idToken }));
     }
 
-    // 로그인한 계정에 구글 계정을 연결함. 그 뒤로는 구글 로그인으로도 같은 계정에 들어옴
+    // 게스트 계정을 구글 계정으로 바꿈. Ok면 그 뒤로는 구글 로그인으로 같은 계정에 들어오고, 보관한 게스트 토큰은 버려도 됨
     linkGoogle(idToken: string): Promise<LinkGoogleResult> {
         if (!isGoogleIdTokenSize(idToken)) {
             return Promise.resolve(LinkGoogleResult.InvalidToken);

@@ -5,11 +5,11 @@
 
 #include <condition_variable>
 #include <cstdlib>
-#include <optional>
-#include <string>
 #include <future>
 #include <iostream>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace

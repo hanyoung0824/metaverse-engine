@@ -8,13 +8,12 @@
 
 namespace metaverse::accounts
 {
-    std::optional<Account> login(pqxx::work &work, std::string_view provider, std::string_view subject)
+    std::optional<Account> login(pqxx::work &work, Provider provider, std::string_view subject)
     {
         const pqxx::result rows =
-            work.exec("UPDATE accounts SET last_login = now() FROM auth_identities i "
-                      "WHERE i.provider = $1 AND i.subject = $2 AND accounts.account_id = i.account_id "
-                      "RETURNING accounts.account_id, coalesce(accounts.nickname, '')",
-                      pqxx::params{provider, subject});
+            work.exec("UPDATE accounts SET last_login = now() WHERE provider = $1 AND subject = $2 "
+                      "RETURNING account_id, coalesce(nickname, '')",
+                      pqxx::params{static_cast<std::int16_t>(provider), subject});
 
         if (rows.empty())
         {
@@ -24,40 +23,32 @@ namespace metaverse::accounts
         return Account{rows[0][0].as<UserId>(), rows[0][1].as<std::string>()};
     }
 
-    Account create(pqxx::work &work, std::string_view provider, std::string_view subject)
+    Account create(pqxx::work &work, Provider provider, std::string_view subject)
     {
-        const auto userId =
-            work.query_value<UserId>("INSERT INTO accounts (last_login) VALUES (now()) RETURNING account_id");
-        work.exec("INSERT INTO auth_identities (provider, subject, account_id) VALUES ($1, $2, $3)",
-                  pqxx::params{provider, subject, userId});
+        const auto userId = work.query_value<UserId>(
+            "INSERT INTO accounts (provider, subject, last_login) VALUES ($1, $2, now()) RETURNING account_id",
+            pqxx::params{static_cast<std::int16_t>(provider), subject});
         return Account{userId, ""};
     }
 
-    LinkOutcome link(pqxx::work &work, UserId userId, std::string_view provider, std::string_view subject)
+    ConvertOutcome convertGuest(pqxx::work &work, UserId userId, Provider provider, std::string_view subject)
     {
-        const pqxx::result existing = work.exec(
-            "SELECT account_id FROM auth_identities WHERE provider = $1 AND (account_id = $2 OR subject = $3)",
-            pqxx::params{provider, userId, subject});
-
-        for (const pqxx::row &row : existing)
+        // 그 수단을 다른 계정이 쓰면 unique 위반이 트랜잭션 전체를 깨므로 세이브포인트 안에서 시도함
+        try
         {
-            if (row[0].as<UserId>() == userId)
-            {
-                return LinkOutcome::AlreadyLinked;
-            }
+            pqxx::subtransaction attempt(work);
+            const pqxx::result rows =
+                attempt.exec("UPDATE accounts SET provider = $2, subject = $3 WHERE account_id = $1 AND provider = $4 "
+                             "RETURNING account_id",
+                             pqxx::params{userId, static_cast<std::int16_t>(provider), subject,
+                                          static_cast<std::int16_t>(Provider::Guest)});
+            attempt.commit();
+            return rows.empty() ? ConvertOutcome::NotGuest : ConvertOutcome::Converted;
         }
-
-        if (!existing.empty())
+        catch (const pqxx::unique_violation &)
         {
-            return LinkOutcome::InUse;
+            return ConvertOutcome::InUse;
         }
-
-        // 위 확인과 넣기 사이에 다른 연결이 같은 구글 계정을 넣으면 0행
-        const pqxx::result inserted =
-            work.exec("INSERT INTO auth_identities (provider, subject, account_id) VALUES ($1, $2, $3) "
-                      "ON CONFLICT DO NOTHING RETURNING account_id",
-                      pqxx::params{provider, subject, userId});
-        return inserted.empty() ? LinkOutcome::InUse : LinkOutcome::Linked;
     }
 
     NicknameOutcome setNickname(pqxx::work &work, UserId userId, std::string_view nickname)
