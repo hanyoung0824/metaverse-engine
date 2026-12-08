@@ -12,3 +12,12 @@ if(MSVC)
 endif()
 add_test(NAME metaverse_engine_server_tests COMMAND metaverse_engine_server_tests)
 set_tests_properties(metaverse_engine_server_tests PROPERTIES TIMEOUT 60)
+
+# METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+add_executable(metaverse_database_tests DatabaseTests.cpp)
+target_link_libraries(metaverse_database_tests PRIVATE metaverse::server)
+if(MSVC)
+	target_compile_options(metaverse_database_tests PRIVATE /utf-8)
+endif()
+add_test(NAME metaverse_database_tests COMMAND metaverse_database_tests)
+set_tests_properties(metaverse_database_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)

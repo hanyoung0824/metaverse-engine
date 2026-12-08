@@ -14,6 +14,12 @@ namespace metaverse
             [this](const auto &connection, const c2s::Login &packet) { handleLogin(connection, packet); });
     }
 
+    void EngineServer::onStop()
+    {
+        m_database.stop();
+        onServerStopped();
+    }
+
     void EngineServer::onSessionResumed(const std::shared_ptr<realtimenet::Session> &session)
     {
         if (std::shared_ptr<User> user = m_users.find(session->getId()))

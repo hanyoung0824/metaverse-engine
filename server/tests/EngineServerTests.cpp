@@ -81,6 +81,15 @@ namespace
             return m_events;
         }
 
+        // 다른 스레드에서 post()로 넘긴 일이 네트워크 스레드에서 실행되는지 확인할 때 씀
+        void recordFromPost(std::thread::id caller)
+        {
+            post([this, caller] {
+                record(std::string("posted ") + (std::this_thread::get_id() != caller ? "elsewhere" : "same thread") +
+                       " users=" + std::to_string(getUsers().size()));
+            });
+        }
+
         bool waitFor(const std::string &event) const
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -242,6 +251,9 @@ int main(int argc, char *argv[])
     int holmesExit = -1;
     std::thread holmesThread([&] { holmesExit = spawnClient(exe, clientConfig, "holmes", true); });
     CHECK(server.waitFor("entered holmes users=1"));
+
+    server.recordFromPost(std::this_thread::get_id());
+    CHECK(server.waitFor("posted elsewhere users=1"));
 
     CHECK(spawnClient(exe, clientConfig, "holmes") == expected(metaverse::LoginResult::NicknameTaken));
     CHECK(spawnClient(exe, clientConfig, " holmes") == expected(metaverse::LoginResult::InvalidNickname));
