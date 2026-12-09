@@ -298,6 +298,8 @@ docker compose down           # 내리기. DB까지 지우려면 down -v
 
 이미지에는 설정도 비밀번호도 들어가지 않습니다. 설정 파일은 실행할 때 컨테이너에 끼워 넣고, 값은 환경 변수로 넘깁니다.
 
+게임 서버 이미지는 엔진과 카트리지를 따로 된 단계로 빌드합니다(`docker/server.Dockerfile`). 엔진 이미지(`metaverse_server`, 엔진 라이브러리) 위에 카트리지 폴더(`cartridges/<이름>/`)만 얹는 구조라, 카트리지만 바뀌면 엔진은 도커 캐시를 그대로 쓰고 카트리지만 컴파일합니다. 카트리지를 바꿀 때는 `.env`의 카트리지 세 줄을 고치고 `docker compose up -d --build server web`으로 두 컨테이너만 갈아 끼웁니다. 로그인 서버와 DB는 그대로 떠 있습니다.
+
 ### DB 스키마
 
 두 DB 모두 처음 만들 때 `database/schema.sql`이 들어갑니다. 스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 두고, 각 폴더에서 적용합니다.
