@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>metaverse-engine</title>
+        <link rel="stylesheet" href="/src/style.css" />
+    </head>
+    <body>
+        <main>
+            <h1 id="title"></h1>
+            <p id="status">서버에 접속하는 중…</p>
+
+            <!-- 전에 로그인한 적이 있으면 그 계정으로 계속함 -->
+            <section id="saved" hidden>
+                <p id="saved-account"></p>
+                <button id="continue" type="button">계속하기</button>
+                <div id="guest-options" hidden>
+                    <p class="hint">게스트 계정은 이 브라우저에서만 들어올 수 있어요. 소셜 계정과 연동하면 다른 기기에서도 들어올 수 있어요.</p>
+                    <button id="link-start" type="button">계정 연동</button>
+                    <div id="link-options" hidden>
+                        <div id="link-google-button"></div>
+                        <button id="link-cancel" type="button">취소</button>
+                    </div>
+                </div>
+                <button id="switch-account" type="button" hidden>다른 계정으로 로그인</button>
+            </section>
+
+            <!-- 처음이거나 로그인 정보를 지웠을 때 -->
+            <section id="login" hidden>
+                <button id="guest-login" type="button">게스트로 시작</button>
+                <div id="google-login"></div>
+            </section>
+
+            <form id="nickname" hidden>
+                <label for="nickname-input">닉네임 (1~12글자)</label>
+                <input id="nickname-input" maxlength="24" autocomplete="off" required />
+                <button type="submit">정하기</button>
+                <p id="nickname-error" class="error"></p>
+            </form>
+
+            <!-- 입장한 뒤. 게임 화면은 카트리지가 #game에 그림 -->
+            <section id="lobby" hidden>
+                <p id="welcome"></p>
+                <div id="game"></div>
+            </section>
+        </main>
+        <script type="module" src="/src/main.ts"></script>
+    </body>
+</html>

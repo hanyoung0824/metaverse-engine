@@ -16,9 +16,10 @@ namespace metaverse
         }
     } // namespace
 
-    EngineServer::EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge)
+    EngineServer::EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge,
+                               nlohmann::json cartridgeConfig)
         : Server(std::move(configPath), makeProtocolVersion(cartridge->getProtocolVersion())),
-          m_cartridge(std::move(cartridge))
+          m_cartridgeConfig(std::move(cartridgeConfig)), m_cartridge(std::move(cartridge))
     {
         registerConnectionHandler<c2s::TicketLogin>(
             [this](const auto &connection, const c2s::TicketLogin &packet) { handleTicketLogin(connection, packet); });

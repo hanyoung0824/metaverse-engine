@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # 게임 서버 이미지: 엔진(metaverse_server)과 카트리지 하나를 릴리스로 빌드해 담음
 # 빌드 컨텍스트는 이 저장소, 카트리지 폴더는 이름 붙은 컨텍스트 "cartridge"로 넘김
-#   docker build -f docker/server.Dockerfile --build-context cartridge=../marmalade-street -t metaverse-server .
-# 실행: 설정 파일을 /app/config/server-config.jsonc에 넣고, 계정 DB는 환경 변수 ACCOUNT_DATABASE_URL로 넘김
-#   설정의 "cartridge"는 카트리지 이름(실행 파일 옆 cartridges/<이름>/에서 찾음)
+#   docker build -f docker/server.Dockerfile --build-context cartridge=../hello-cartridge -t metaverse-server .
+# 실행: 엔진 설정을 /app/config/server-config.jsonc에 넣고, 카트리지 이름은 환경 변수 METAVERSE_CARTRIDGE,
+#   계정 DB는 환경 변수 ACCOUNT_DATABASE_URL로 넘김. 카트리지 설정(cartridge-config.jsonc)은 빌드할 때 함께 들어감
 
 FROM ubuntu:26.04 AS build
 

@@ -1,0 +1,52 @@
+:root {
+    color-scheme: light dark;
+    font-family: system-ui, sans-serif;
+}
+
+main {
+    max-width: 28rem;
+    margin: 4rem auto;
+    padding: 0 1rem;
+}
+
+section,
+form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    align-items: flex-start;
+}
+
+button,
+input {
+    font: inherit;
+    padding: 0.4rem 0.8rem;
+}
+
+.hint {
+    margin: 0;
+    font-size: 0.9em;
+    opacity: 0.8;
+}
+
+#guest-options,
+#link-options {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: flex-start;
+}
+
+.error {
+    color: #c0392b;
+    min-height: 1.2em;
+}
+
+#game:empty {
+    display: none;
+}
+
+/* display를 지정한 요소도 hidden이면 숨김 */
+[hidden] {
+    display: none !important;
+}

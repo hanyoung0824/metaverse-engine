@@ -4,6 +4,8 @@
 //   "listen": { "address": "127.0.0.1", "port": 8080 }   웹 서버(개발 중에는 Vite)가 /auth를 이 주소로 넘겨 줌
 //   "database": { "account": ... }   계정 DB 접속 문자열. 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
 //   "auth": { "google": { "clientId": ... } }   있으면 구글 로그인을 받음. 구글 클라우드 콘솔의 OAuth 웹 클라이언트 ID
+//                                               환경 변수 GOOGLE_CLIENT_ID가 있으면 그 값이 우선
+// npm start는 이 저장소 맨 위의 .env(있으면)를 환경 변수로 읽음
 //   "cookie": { "secure": false }   HTTPS로 서비스하면 true
 //   "ticketLifetimeSeconds": 60   게임 서버 입장권을 쓸 수 있는 시간
 
@@ -74,7 +76,7 @@ try {
     process.exit(1);
 }
 
-const googleClientId = config.auth?.google?.clientId ?? '';
+const googleClientId = process.env.GOOGLE_CLIENT_ID || config.auth?.google?.clientId || '';
 const app = buildLoginApp({
     pool,
     verifiers: googleClientId ? { [AuthProvider.Google]: makeGoogleVerifier(googleClientId) } : {},

@@ -1,0 +1,5 @@
+// 스테이징 게임 서버(엔진) 설정. 컨테이너 안 /app/config/server-config.jsonc로 들어감
+// 카트리지(METAVERSE_CARTRIDGE)와 계정 DB(ACCOUNT_DATABASE_URL)는 compose.yaml이 .env 값으로 환경 변수를 만들어 넘김
+{
+	"network": { "transport": "websocket" }
+}

@@ -7,6 +7,8 @@
 #include "metaverse/server/UserManager.hpp"
 #include "realtimenet/server/Server.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <functional>
 #include <memory>
 #include <string>
@@ -31,9 +33,11 @@ namespace metaverse
             std::string nickname;
         };
 
-        // configPath는 설정 파일 경로. 비어 있으면 실행 파일 옆의 server-config.jsonc
+        // configPath는 엔진 설정 파일 경로. 비어 있으면 실행 파일 옆의 server-config.jsonc
+        // cartridgeConfig는 카트리지 설정(cartridge-config.jsonc). 카트리지가 getCartridgeConfig()로 읽음
         // 카트리지의 onLoad()를 여기서 부름
-        EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge);
+        EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge,
+                     nlohmann::json cartridgeConfig = nlohmann::json::object());
 
         ~EngineServer() override;
 
@@ -59,6 +63,12 @@ namespace metaverse
                         handler(user, packet);
                     }
                 });
+        }
+
+        // 카트리지 설정(JSON 객체). 엔진은 내용을 보지 않고 그대로 넘김. 게임 DB 접속 같은 콘텐츠 설정을 둠
+        const nlohmann::json &getCartridgeConfig() const
+        {
+            return m_cartridgeConfig;
         }
 
         // 계정 DB. 게임 데이터 테이블은 여기에 두지 않음(게임마다 따로 둘 DB를 쓸 것)
@@ -121,7 +131,9 @@ namespace metaverse
             bool nicknamePending = false;
         };
 
-        // DB 작업과 핸들러가 카트리지를 쓰므로 가장 먼저 만들고 가장 나중에 없앰
+        // 카트리지가 onLoad()에서 읽으므로 카트리지보다 먼저 만듦
+        const nlohmann::json m_cartridgeConfig;
+        // DB 작업과 핸들러가 카트리지를 쓰므로 다른 멤버보다 먼저 만들고 나중에 없앰
         const std::unique_ptr<Cartridge> m_cartridge;
         UserManager m_users;
         std::unordered_map<User::SessionId, Account> m_accounts;

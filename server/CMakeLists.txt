@@ -59,6 +59,10 @@ set_target_properties(metaverse_server PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${MET
 if(MSVC)
 	target_compile_options(metaverse_server PRIVATE /utf-8)
 endif()
+# 개발용 엔진 설정을 실행 파일 옆에 둠
+add_custom_command(TARGET metaverse_server POST_BUILD
+	COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_CURRENT_SOURCE_DIR}/server-config.jsonc $<TARGET_FILE_DIR:metaverse_server>/server-config.jsonc
+)
 
 if(METAVERSE_ENGINE_BUILD_TESTS)
 	add_subdirectory(tests)

@@ -1,5 +1,5 @@
 // 실제 서버에 붙는 테스트. METAVERSE_TEST_SERVER_URL(게임 서버)과 METAVERSE_TEST_LOGIN_URL(로그인 서버)이 있을 때만 돌림
-// 게임 서버는 DB가 켜진 카트리지로 띄움. 예: marmalade-street (콘텐츠 프로토콜 버전 1)
+// 게임 서버는 계정 DB를 켜고 콘텐츠 프로토콜 버전 1인 카트리지로 띄움. 예: hello-cartridge
 //   METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 METAVERSE_TEST_LOGIN_URL=http://127.0.0.1:8080 npm test
 import { describe, expect, it } from 'vitest';
 

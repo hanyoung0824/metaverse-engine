@@ -11,8 +11,9 @@ namespace metaverse
 {
     class EngineServer;
 
-    // 엔진에 끼우는 게임 콘텐츠. 게임 규칙만 담고, 접속, 로그인, 사용자 목록, DB 스레드는 엔진이 맡음
-    // 카트리지는 공유 라이브러리로 빌드하고, 엔진의 main()이 설정 파일의 "cartridge"를 보고 불러와 EngineServer에 넘김
+    // 엔진에 끼우는 게임 콘텐츠. 게임 규칙만 담고, 접속, 로그인, 사용자 목록, 계정 DB, 서버 설정은 엔진이 맡음
+    // 카트리지는 공유 라이브러리로 빌드함. 엔진의 main()이 엔진 설정의 "cartridge"를 보고 불러와 EngineServer에 넘김
+    // (환경 변수 METAVERSE_CARTRIDGE가 우선). 카트리지 설정은 engine.getCartridgeConfig()로 읽음
     // 모든 훅은 네트워크 스레드에서 호출
     class Cartridge
     {
@@ -47,7 +48,7 @@ namespace metaverse
 
     // Cartridge 클래스나 이 헤더가 바뀌어 예전에 빌드한 카트리지와 맞지 않게 되면 올림
     // 엔진은 카트리지를 불러올 때 이 값이 다르면 거부함
-    constexpr int cartridgeApiVersion = 1;
+    constexpr int cartridgeApiVersion = 2;
 } // namespace metaverse
 
 #if defined(_WIN32)
