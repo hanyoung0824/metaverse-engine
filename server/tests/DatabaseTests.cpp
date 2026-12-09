@@ -1,5 +1,5 @@
 // DB 스레드와 콜백 전달을 실제 PostgreSQL로 확인함
-// METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀 (개발용 DB: docker compose up -d)
+// METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀 (개발용 DB: deploy/dev/start.sh 또는 deploy/dev에서 docker compose up -d)
 
 #include "metaverse/server/Database.hpp"
 
@@ -216,6 +216,39 @@ namespace
         CHECK(*next == std::optional<int>(7));
     }
 
+    // DB가 연결을 끊은 뒤(DB 재시작 등) 첫 작업도 다시 접속해 성공함
+    void reconnectsAfterConnectionLoss(const std::string &url)
+    {
+        CallbackQueue callbacks;
+        metaverse::Database database(callbacks.poster());
+        CHECK(database.start(url));
+
+        std::optional<std::optional<int>> pid;
+        database.execute([](pqxx::work &work) { return work.query_value<int>("SELECT pg_backend_pid()"); },
+                         [&](std::optional<int> value) { pid = value; });
+        CHECK(callbacks.pumpUntil([&] { return pid.has_value(); }));
+        CHECK(pid && *pid);
+
+        if (!pid || !*pid)
+        {
+            return;
+        }
+
+        // 다른 연결에서 DB 스레드의 연결을 끊음
+        {
+            pqxx::connection other(url);
+            pqxx::work work(other);
+            CHECK(work.query_value<bool>("SELECT pg_terminate_backend($1)", pqxx::params{**pid}));
+            work.commit();
+        }
+
+        std::optional<std::optional<int>> value;
+        database.execute([](pqxx::work &work) { return work.query_value<int>("SELECT 7"); },
+                         [&](std::optional<int> result) { value = result; });
+        CHECK(callbacks.pumpUntil([&] { return value.has_value(); }));
+        CHECK(value && *value == std::optional<int>(7));
+    }
+
     void stopRunsRemainingJobs(const std::string &url)
     {
         CallbackQueue callbacks;
@@ -260,6 +293,7 @@ int main()
     accountRoundTrip(url);
     identityRules(url);
     failedJobDoesNotStopQueue(url);
+    reconnectsAfterConnectionLoss(url);
     stopRunsRemainingJobs(url);
 
     if (failures == 0)

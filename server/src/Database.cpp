@@ -120,30 +120,51 @@ namespace metaverse
 
     bool Database::runTransaction(pqxx::connection *connection, const std::function<void(pqxx::work &)> &body)
     {
-        if (!connection)
+        // 끊긴 연결은 실제로 써 봐야 알 수 있음. DB를 다시 띄운 직후 첫 작업이 늘 실패하지 않도록
+        // 커밋 전에 끊겼으면 다시 접속해 한 번 더 실행함 (커밋 전이면 DB가 트랜잭션을 되돌렸으므로 안전함)
+        for (int attempt = 0;; ++attempt)
         {
-            realtimenet::logError("Database job failed: not connected");
-            return false;
-        }
+            if (!connection)
+            {
+                realtimenet::logError("Database job failed: not connected");
+                return false;
+            }
 
-        try
-        {
-            pqxx::work work(*connection);
-            body(work);
-            work.commit();
-            return true;
-        }
-        catch (const pqxx::broken_connection &e)
-        {
-            // 다음 작업 전에 다시 접속함. 커밋됐는지 알 수 없으므로 이 작업은 다시 실행하지 않음
-            realtimenet::logError("Database connection lost: ", e.what());
-            m_connection.reset();
-            return false;
-        }
-        catch (const std::exception &e)
-        {
-            realtimenet::logError("Database job failed: ", e.what());
-            return false;
+            bool committing = false;
+
+            try
+            {
+                pqxx::work work(*connection);
+                body(work);
+                committing = true;
+                work.commit();
+                return true;
+            }
+            catch (const pqxx::broken_connection &e)
+            {
+                m_connection.reset();
+
+                // 커밋하다 끊겼으면 반영됐는지 알 수 없으므로 다시 실행하지 않음
+                if (committing || attempt > 0)
+                {
+                    realtimenet::logError("Database connection lost: ", e.what());
+                    return false;
+                }
+
+                realtimenet::logWarning("Database connection lost, reconnecting: ", e.what());
+                connection = ensureConnected() ? m_connection.get() : nullptr;
+            }
+            catch (const pqxx::in_doubt_error &e)
+            {
+                realtimenet::logError("Database commit result unknown: ", e.what());
+                m_connection.reset();
+                return false;
+            }
+            catch (const std::exception &e)
+            {
+                realtimenet::logError("Database job failed: ", e.what());
+                return false;
+            }
         }
     }
 } // namespace metaverse
