@@ -69,6 +69,8 @@ services:
       dockerfile: docker/web.Dockerfile
       additional_contexts:
         cartridge-client: ${CARTRIDGE_CLIENT_SOURCE_DIR:?.env에 CARTRIDGE_CLIENT_SOURCE_DIR를 적어야 함}
+        # 리소스가 없는 카트리지는 빈 폴더
+        cartridge-assets: ${CARTRIDGE_ASSETS_DIR:-../../docker/no-cartridge-assets}
       args:
         GOOGLE_LOGIN_CLIENT_ID: ${GOOGLE_LOGIN_CLIENT_ID:-}
     image: metaverse-staging/web

@@ -20,7 +20,8 @@ apps/                   실행되는 것
 └── web-client/         브라우저 클라이언트 (TypeScript, Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
 packages/               가져다 쓰는 부품
 ├── game-protocol/      게임 서버 ↔ 클라이언트 패킷 정의 (C++ 헤더, 타깃 metaverse::protocol)
-└── client-sdk/         클라이언트 부품 (TypeScript, @metaverse/client). 게임 서버 접속, 로그인 API 호출. 화면 없음
+├── client-sdk/         클라이언트 부품 (TypeScript, @metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태. 화면 없음
+└── world/              3D 월드 (TypeScript, Babylon.js, @metaverse/world). 맵, 아바타, 애니메이션, 이동, 카메라, 소리
 external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재접속
 cmake/                  metaverse_add_cartridge()
 database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식, 로그인 토큰, 입장권)
@@ -119,6 +120,44 @@ npm test
 # 실제 서버로 로그인 흐름까지 (DB가 켜진 게임 서버와 로그인 API 서버를 띄운 뒤)
 METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 METAVERSE_TEST_LOGIN_URL=http://127.0.0.1:8080 npm test
 ```
+
+## 3D 월드
+
+서버 카트리지가 `onLoad()`에서 월드를 켜면, 입장한 사용자는 모두 한 공간에 들어가 위치를 주고받습니다. 위치의 주인은 서버입니다.
+
+```cpp
+metaverse::WorldSettings world;
+world.spawn = {{0, 0, 0}, 0, metaverse::Motion::Idle};
+world.boundsMin = {-24.75f, -1, -24.75f};
+world.boundsMax = {24.75f, 5, 24.75f};
+world.maxSpeed = 7; // 달리기를 포함한 가장 빠른 속도(m/s)
+engine.enableWorld(world);
+```
+
+클라이언트에서는 `client.world`(`WorldClient`)가 접속할 때부터 월드 패킷을 받아 두고, 다른 사람의 자세를 서버 시각 기준으로 150ms 늦게 보간합니다.
+`packages/world`(`@metaverse/world`)는 그걸 Babylon.js로 그립니다. 클라이언트 카트리지의 `enter()`에서 부릅니다.
+
+```ts
+import { createWorld } from '@metaverse/world';
+
+async enter({ client, user, root }) {
+    await createWorld({
+        client, user, root,
+        map: '/cartridge/assets/maps/town.glb',
+        avatar: { url: '/cartridge/assets/characters/hero.glb' }, // 클립 Idle, Walk, Run
+        sounds: { footsteps: ['/cartridge/assets/audio/step-1.mp3'], bgm: '/cartridge/assets/audio/theme.mp3' },
+        walkSpeed: 2,
+        runSpeed: 5, // 서버 maxSpeed보다 작게
+    });
+}
+```
+
+- 리소스는 glTF 2.0 바이너리(`.glb`), Y-up, 1단위 1m, 앞쪽 +Z입니다. 장면도 오른손 좌표계라 glTF 좌표와 서버 좌표가 같습니다
+- 맵에서 이름이 `collider`로 시작하는 메시는 충돌에만 쓰고 숨깁니다. 없으면 보이는 메시로 충돌합니다. 맵이나 아바타를 주지 않으면 바닥 판과 캡슐을 그립니다
+- 조작: WASD 또는 방향키, Shift로 달리기, 마우스 끌기로 카메라 회전, 휠로 거리
+- 소리는 브라우저 규칙 때문에 페이지를 처음 누르거나 키를 누른 뒤에 납니다
+- 카트리지 리소스 폴더는 `.env`의 `CARTRIDGE_ASSETS_DIR`이고, 웹 페이지가 `/cartridge/assets/...`로 내보냅니다
+- `createWorld()`가 돌려주는 `WorldView`는 `engine`, `scene`, `camera`를 열어 두고, 서버 없이 아바타를 붙이는 `addAvatar()`가 있습니다(시험, 성능 측정용)
 
 ## 웹 페이지
 
@@ -277,6 +316,7 @@ deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.
 | `CARTRIDGE_SOURCE_DIR` | 띄울 카트리지 폴더 (`CMakeLists.txt`가 있는 곳) |
 | `CARTRIDGE_NAME` | 서버가 불러올 카트리지 이름 |
 | `CARTRIDGE_CLIENT_SOURCE_DIR` | 웹 페이지에 붙일 클라이언트 카트리지 폴더 |
+| `CARTRIDGE_ASSETS_DIR` | 카트리지 리소스 폴더(맵, 캐릭터, 소리). 웹 페이지가 `/cartridge/assets/...`로 내보냄. 없으면 내보내지 않음 |
 | `GOOGLE_LOGIN_CLIENT_ID` | 구글 로그인 웹 클라이언트 ID (공개 값) |
 | `ACCOUNT_DB_PASSWORD` | 계정 DB 비밀번호 |
 | `WEB_ADDRESS`, `WEB_PORT` | 웹 페이지를 열 주소와 포트 (dev 기본 127.0.0.1:5173, 스테이징 기본 127.0.0.1:8088) |

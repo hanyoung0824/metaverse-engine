@@ -25,6 +25,7 @@ set +a
 # .env의 상대 경로는 이 폴더 기준
 cartridge_dir=$(cd "$here" && realpath "$CARTRIDGE_SOURCE_DIR")
 export CARTRIDGE_CLIENT_SOURCE_DIR=${CARTRIDGE_CLIENT_SOURCE_DIR:+$(cd "$here" && realpath "$CARTRIDGE_CLIENT_SOURCE_DIR")}
+export CARTRIDGE_ASSETS_DIR=${CARTRIDGE_ASSETS_DIR:+$(cd "$here" && realpath "$CARTRIDGE_ASSETS_DIR")}
 export METAVERSE_CARTRIDGE=$CARTRIDGE_NAME
 export ACCOUNT_DATABASE_URL="postgresql://metaverse:${ACCOUNT_DB_PASSWORD}@127.0.0.1:5432/metaverse_account"
 export GOOGLE_LOGIN_CLIENT_ID=${GOOGLE_LOGIN_CLIENT_ID:-}
@@ -44,7 +45,7 @@ export VCPKG_ROOT=${VCPKG_ROOT:-$HOME/vcpkg}
 cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="$cartridge_dir" >/dev/null
 cmake --build --preset linux-debug
 
-for package in apps/login-api apps/web-client; do
+for package in apps/login-api apps/web-client packages/world; do
     if [[ ! -d "$engine/$package/node_modules" ]]; then
         (cd "$engine/$package" && npm install)
     fi
