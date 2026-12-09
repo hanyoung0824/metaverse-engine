@@ -57,6 +57,7 @@ const authMessages: Partial<Record<AuthErrorCode, string>> = {
     InvalidCredential: '구글 로그인 정보가 맞지 않아요.',
     NotGuest: '이미 연동한 계정이에요.',
     AccountInUse: '그 구글 계정으로 이미 만든 계정이 있어요.',
+    GuestLoginDisabled: '이 서버는 게스트로 들어올 수 없어요. 구글 계정과 연동하면 이 계정으로 들어올 수 있어요.',
     NetworkError: '로그인 서버에 접속하지 못했어요.',
 };
 
@@ -303,6 +304,13 @@ async function setUpGoogle(): Promise<void> {
 
 // 탭을 닫거나 새로고침할 때 Logout을 보냄. 보내지 않으면 서버가 재접속을 기다리는 동안(기본 30초) 같은 계정으로 다시 들어오지 못함
 window.addEventListener('pagehide', () => client.close());
+
+// 서버가 게스트를 받지 않으면 게스트 버튼을 숨김. 알 수 없으면 그대로 둠(누르면 서버가 이유를 알려 줌)
+auth.options()
+    .then((options) => {
+        element('guest-login').hidden = !options.guest;
+    })
+    .catch(() => {});
 
 // 처음에는 로그인 API 서버로 로그인 상태만 확인함. 게임 서버 접속은 enter()에서 입장권을 받은 뒤에 함
 show('connecting');

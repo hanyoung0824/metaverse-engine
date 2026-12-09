@@ -22,6 +22,7 @@ export type AuthErrorCode =
     | 'InvalidCredential' // 검증에 실패한 소셜 자격 증명
     | 'NotGuest' // 연동하려는 계정이 게스트가 아님
     | 'AccountInUse' // 그 소셜 계정으로 이미 다른 계정이 있음
+    | 'GuestLoginDisabled' // 이 서버는 게스트 계정을 받지 않음. 소셜 계정으로 연동하면 들어옴
     | 'Unavailable' // DB나 그 소셜 로그인 설정이 없거나 잠시 쓸 수 없음
     | 'BadRequest'
     | 'NetworkError'; // 로그인 API 서버에 닿지 못함
@@ -46,9 +47,20 @@ function toAccount(json: AccountJson): AuthAccount {
     return { userId: BigInt(json.userId), provider: json.provider as AuthProvider, nickname: json.nickname };
 }
 
+// 이 서버가 받는 로그인 방식
+export interface AuthOptions {
+    guest: boolean;
+    google: boolean;
+}
+
 export class AuthClient {
     // baseUrl: 로그인 API의 경로. 쿠키(Path=/auth)가 따라가도록 페이지와 같은 출처여야 함
     constructor(private readonly baseUrl = '/auth') {}
+
+    // 이 서버가 받는 로그인 방식. 받지 않는 방식의 버튼은 숨기면 됨
+    options(): Promise<AuthOptions> {
+        return this.request<AuthOptions>('GET', '/options');
+    }
 
     // 이 브라우저가 로그인해 둔 계정. 없으면 null
     async me(): Promise<AuthAccount | null> {

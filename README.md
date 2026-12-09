@@ -54,11 +54,12 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
+| `GET /auth/options` | 이 서버가 받는 로그인 방식 | `{ guest, google }` |
 | `GET /auth/me` | 쿠키의 계정 | `{ account }`, 없으면 401 `NotLoggedIn` |
-| `POST /auth/guest` | 새 게스트 계정 | `{ account }` + 쿠키 |
+| `POST /auth/guest` | 새 게스트 계정 | `{ account }` + 쿠키, 게스트를 받지 않으면 403 `GuestLoginDisabled` |
 | `POST /auth/social` `{ provider, credential }` | 소셜 로그인. 처음 보는 계정이면 만듦 | `{ account }` + 쿠키, 401 `InvalidCredential` |
 | `POST /auth/link` `{ provider, credential }` | 게스트 계정을 소셜 계정으로 바꿈 | `{ account }`, 409 `NotGuest`, `AccountInUse` |
-| `POST /auth/ticket` | 게임 서버 입장권 | `{ ticket, account }` |
+| `POST /auth/ticket` | 게임 서버 입장권 | `{ ticket, account }`, 게스트를 받지 않는 서버의 게스트 계정이면 403 `GuestLoginDisabled` |
 | `POST /auth/logout` | 쿠키의 로그인 토큰을 지움 | `{}` |
 
 `account`는 `{ "userId": "123", "provider": 0, "nickname": "" }`입니다(provider 0 게스트, 1 구글).
@@ -81,6 +82,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 - 로그인 토큰: 쿠키 `metaverse_login`에 `HttpOnly; SameSite=Strict; Path=/auth`로 둡니다. 페이지의 JS는 읽지 못합니다. 브라우저마다 하나씩 생기고, DB(`login_tokens`)에는 SHA-256만 둡니다. HTTPS로 서비스하면 설정의 `cookie.secure`를 켭니다
 - 입장권: 무작위 값이고 DB(`login_tickets`)에 해시만 둡니다. 게임 서버가 한 번 쓰면 지우고, 1분이 지나면 쓸 수 없습니다
 - 게스트: 로그인 토큰이 유일한 열쇠라 쿠키를 지우면 그 계정에는 다시 들어올 수 없습니다
+- 게스트 허용: 로그인 API 서버 설정 `"auth": { "guest": { "enabled": false } }`로 끕니다(없으면 켜짐). 끄면 새 게스트 계정을 만들지 않고, 이미 있는 게스트 계정에도 입장권을 주지 않습니다. 그 계정은 구글과 연동하면 다시 들어옵니다. 웹 페이지는 `/auth/options`를 보고 게스트 버튼을 숨깁니다. dev는 켜고 스테이징은 끕니다
 - 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 로그인 API 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
 - 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트 계정을 연동하면 소셜 계정으로 바뀌고, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 쿠키는 그대로 씁니다
 - CSRF: 쿠키가 `SameSite=Strict`이고 POST는 JSON만 받으므로 다른 사이트에서 요청을 보낼 수 없습니다

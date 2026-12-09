@@ -11,31 +11,40 @@ const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 describe.skipIf(!databaseUrl)('login server', () => {
     const pool = new pg.Pool({ connectionString: databaseUrl });
-    const app = buildLoginApp({
-        pool,
-        verifiers: {
-            [AuthProvider.Google]: async (credential) =>
-                credential.startsWith('google:')
-                    ? { status: 'Valid', subject: `login-test-${credential.slice(7)}-${suffix}` }
-                    : { status: 'Invalid', reason: 'test' },
-        },
-        secureCookie: false,
-        ticketLifetimeSeconds: 60,
-        cookieLifetimeSeconds: 3600,
-    });
+    const makeApp = (allowGuests: boolean) =>
+        buildLoginApp({
+            pool,
+            verifiers: {
+                [AuthProvider.Google]: async (credential) =>
+                    credential.startsWith('google:')
+                        ? { status: 'Valid', subject: `login-test-${credential.slice(7)}-${suffix}` }
+                        : { status: 'Invalid', reason: 'test' },
+            },
+            secureCookie: false,
+            ticketLifetimeSeconds: 60,
+            cookieLifetimeSeconds: 3600,
+            allowGuests,
+        });
+    const app = makeApp(true);
+    // 같은 DB를 보는, 게스트를 받지 않는 서버
+    const noGuestApp = makeApp(false);
 
-    beforeAll(() => app.ready());
+    beforeAll(async () => {
+        await app.ready();
+        await noGuestApp.ready();
+    });
     afterAll(async () => {
         await app.close();
+        await noGuestApp.close();
         await pool.end();
     });
 
     // 브라우저처럼 쿠키 하나를 들고 다님
-    function browser() {
+    function browser(target = app) {
         let token = '';
 
         const send = async (method: 'GET' | 'POST', url: string, body?: unknown, contentType = 'application/json') => {
-            const response = await app.inject({
+            const response = await target.inject({
                 method,
                 url,
                 headers: {
@@ -135,5 +144,25 @@ describe.skipIf(!databaseUrl)('login server', () => {
         expect(logout.setCookie).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
         guest.token = oldToken;
         expect((await guest.get('/auth/me')).status).toBe(401);
+    });
+
+    it('refuses guests when guest login is off', async () => {
+        expect((await browser().get('/auth/options')).body).toEqual({ guest: true, google: true });
+        expect((await browser(noGuestApp).get('/auth/options')).body).toEqual({ guest: false, google: true });
+        expect(await browser(noGuestApp).post('/auth/guest')).toMatchObject({ status: 403, body: { error: 'GuestLoginDisabled' } });
+
+        // 전에 만든 게스트 계정은 입장권을 받지 못하고, 구글과 연동하면 받음
+        const guest = browser();
+        await guest.post('/auth/guest');
+        const sameBrowser = browser(noGuestApp);
+        sameBrowser.token = guest.token;
+        expect(await sameBrowser.post('/auth/ticket')).toMatchObject({ status: 403, body: { error: 'GuestLoginDisabled' } });
+        expect((await sameBrowser.post('/auth/link', { provider: 1, credential: 'google:late-link' })).status).toBe(200);
+        expect((await sameBrowser.post('/auth/ticket')).status).toBe(200);
+
+        // 구글 로그인은 그대로 됨
+        const google = browser(noGuestApp);
+        expect((await google.post('/auth/social', { provider: 1, credential: 'google:no-guest' })).status).toBe(200);
+        expect((await google.post('/auth/ticket')).status).toBe(200);
     });
 });

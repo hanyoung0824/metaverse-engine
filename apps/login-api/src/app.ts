@@ -3,12 +3,14 @@
 // 게임 서버는 입장권만 받으므로 쿠키나 소셜 로그인을 다루지 않음
 //
 // API (요청, 응답 본문은 JSON. POST는 Content-Type: application/json이어야 함)
+//   GET  /auth/options 이 서버가 받는 로그인 방식 → 200 { guest: true|false, google: true|false }
 //   GET  /auth/me      쿠키의 계정             → 200 { account } | 401 NotLoggedIn
-//   POST /auth/guest   새 게스트 계정을 만듦     → 200 { account } + 쿠키
+//   POST /auth/guest   새 게스트 계정을 만듦     → 200 { account } + 쿠키 | 403 GuestLoginDisabled
 //   POST /auth/social  { provider, credential } → 200 { account } + 쿠키 | 401 InvalidCredential
 //   POST /auth/link    { provider, credential } → 200 { account } | 401 NotLoggedIn, InvalidCredential
 //                                                 | 409 NotGuest, AccountInUse
 //   POST /auth/ticket  게임 서버 입장권           → 200 { ticket, account } | 401 NotLoggedIn
+//                                                 | 403 GuestLoginDisabled (게스트를 받지 않는 서버의 게스트 계정)
 //   POST /auth/logout  쿠키의 로그인 토큰을 지움   → 200 {}
 //   account = { "userId": "123"(문자열), "provider": 0 게스트 | 1 구글, "nickname": "" }
 //   실패하면 { "error": "이름" }. 잘못된 요청은 400 BadRequest, JSON이 아니면 415 JsonRequired
@@ -40,6 +42,9 @@ export interface LoginAppOptions {
     secureCookie: boolean;
     ticketLifetimeSeconds: number;
     cookieLifetimeSeconds: number;
+    // false면 게스트 계정을 새로 만들지 않고, 이미 있는 게스트 계정에도 입장권을 주지 않음
+    // 게스트 계정은 소셜 계정으로 연동(/auth/link)하면 다시 들어올 수 있음
+    allowGuests?: boolean;
     logger?: boolean;
 }
 
@@ -60,6 +65,7 @@ class HttpError extends Error {
 }
 
 const notLoggedIn = () => new HttpError(401, 'NotLoggedIn', true);
+const guestLoginDisabled = () => new HttpError(403, 'GuestLoginDisabled');
 
 const socialBody = {
     type: 'object',
@@ -78,6 +84,7 @@ interface SocialBody {
 export function buildLoginApp(options: LoginAppOptions): FastifyInstance {
     const app = Fastify({ logger: options.logger ?? false, bodyLimit: 16 * 1024 });
     const { pool } = options;
+    const allowGuests = options.allowGuests ?? true;
 
     app.register(cookie);
 
@@ -163,6 +170,12 @@ export function buildLoginApp(options: LoginAppOptions): FastifyInstance {
 
     app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'NotFound' }));
 
+    // 페이지가 로그인 버튼을 고를 때 씀. 쿠키가 없어도 됨
+    app.get('/auth/options', async () => ({
+        guest: allowGuests,
+        google: options.verifiers[AuthProvider.Google] !== undefined,
+    }));
+
     app.get('/auth/me', async (request) => {
         const token = requireCookie(request);
         const account = await inTransaction(pool, (db) => findByToken(db, token));
@@ -175,6 +188,10 @@ export function buildLoginApp(options: LoginAppOptions): FastifyInstance {
     });
 
     app.post('/auth/guest', async (request, reply) => {
+        if (!allowGuests) {
+            throw guestLoginDisabled();
+        }
+
         // 이 브라우저가 쓰던 로그인 토큰은 버림
         const oldToken = loginCookie(request);
         const { account, token } = await inTransaction(pool, async (db) => {
@@ -245,6 +262,10 @@ export function buildLoginApp(options: LoginAppOptions): FastifyInstance {
 
             if (!account) {
                 throw notLoggedIn();
+            }
+
+            if (!allowGuests && account.provider === AuthProvider.Guest) {
+                throw guestLoginDisabled();
             }
 
             return { ticket: await issueTicket(db, account.userId, options.ticketLifetimeSeconds), account };

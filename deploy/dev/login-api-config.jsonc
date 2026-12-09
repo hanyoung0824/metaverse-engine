@@ -1,7 +1,8 @@
 // 개발용 로그인 API 서버 설정. 항목 설명은 apps/login-api/src/main.ts 맨 위
 // 계정 DB(ACCOUNT_DATABASE_URL)와 구글 client ID(GOOGLE_LOGIN_CLIENT_ID)는 start.sh가 .env 값으로 환경 변수를 만들어 넘김
-// 스테이징과 다른 줄은 받을 주소(이 PC 안)와 쿠키 secure(http라 끔)뿐
+// 스테이징과 다른 줄은 받을 주소(이 PC 안), 쿠키 secure(http라 끔), 게스트 로그인(시험용으로 켬)
 {
+	"auth": { "guest": { "enabled": true } },
 	"listen": { "address": "127.0.0.1", "port": 8080 },
 	"cookie": { "secure": false },
 	"ticketLifetimeSeconds": 60

@@ -5,5 +5,7 @@
 	"listen": { "address": "0.0.0.0", "port": 8080 },
 	// 브라우저는 HTTPS로 접속하므로(앞단 리버스 프록시가 HTTPS를 풂) 쿠키를 HTTPS로만 보냄
 	"cookie": { "secure": true },
+	// 실제 서비스처럼 구글 계정으로만 들어옴. 이미 만든 게스트 계정은 구글 계정과 연동해야 들어옴
+	"auth": { "guest": { "enabled": false } },
 	"ticketLifetimeSeconds": 60
 }
