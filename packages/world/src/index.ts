@@ -1,4 +1,4 @@
-// 클라이언트 카트리지가 쓰는 3D 월드. Babylon.js로 맵과 아바타를 그리고, 키보드로 움직이고, 위치를 서버와 맞춤
+// 클라이언트 카트리지가 쓰는 3D 월드. Babylon.js로 맵과 아바타를 그리고, 키보드, 터치 조이스틱, 바닥 누르기로 움직이고, 위치를 서버와 맞춤
 // 위치 동기화 상태는 @metaverse/client의 client.world(WorldClient)가 갖고, 여기는 그걸 그리기만 함
 // 서버 카트리지가 EngineServer::enableWorld()로 월드를 켜야 아바타가 나옴
 //

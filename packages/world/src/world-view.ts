@@ -16,14 +16,14 @@ import '@babylonjs/loaders/glTF';
 import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
 
 import { Avatar } from './avatar.js';
+import { CameraRig } from './controls/camera-rig.js';
+import { TapToMove } from './controls/tap-to-move.js';
+import { TouchJoystick } from './controls/touch-joystick.js';
 import { FpsOverlay } from './debug/fps-overlay.js';
 import { LocalPlayer } from './local-player.js';
 import type { WorldOptions } from './options.js';
 import { frameLimitFps, loadFrameLimit, loadShowFps, saveShowFps, SettingsMenu } from './settings-menu.js';
 import { SoundLayer } from './sound-layer.js';
-
-// 카메라가 보는 높이(m). 아바타 가슴께
-const cameraTargetHeight = 1.4;
 
 // 3D 월드 화면 하나. createWorld()가 만들고, 카트리지는 다시 입장할 때나 나갈 때 dispose()를 부름
 // 서버가 월드를 켜지 않았으면(client.world.self가 오지 않으면) 맵만 그리고 아바타는 없음
@@ -40,6 +40,9 @@ export class WorldView {
     private readonly extras = new Set<Avatar>();
     private readonly sounds = new SoundLayer();
     private readonly resizeObserver: ResizeObserver;
+    private readonly cameraRig: CameraRig;
+    private readonly joystick: TouchJoystick;
+    private readonly tapToMove: TapToMove;
     private fps: FpsOverlay | null;
     private readonly settingsMenu: SettingsMenu | null;
     // 포커스가 있는 창의 초당 그리는 횟수 상한. 0이면 제한 없음. 설정 메뉴에서 바꿈
@@ -70,9 +73,7 @@ export class WorldView {
         const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, -0.3), this.scene);
         sun.intensity = 0.7;
 
-        this.camera = new ArcRotateCamera('camera', -Math.PI / 2, 1.15, 6, new Vector3(0, cameraTargetHeight, 0), this.scene);
-        this.camera.lowerRadiusLimit = 2;
-        this.camera.upperRadiusLimit = 14;
+        this.camera = new ArcRotateCamera('camera', -Math.PI / 2, 1.15, 6, Vector3.Zero(), this.scene);
         this.camera.lowerBetaLimit = 0.3;
         this.camera.upperBetaLimit = 1.5;
         this.camera.wheelDeltaPercentage = 0.01;
@@ -80,6 +81,13 @@ export class WorldView {
         // 방향키는 아바타가 씀
         this.camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
         this.camera.attachControl(this.canvas, true);
+        // 따라가기, 벽 막힘, 거리 한계, 핀치 줌은 CameraRig가 맡음
+        this.cameraRig = new CameraRig(this.scene, this.camera);
+        this.cameraRig.snap(Vector3.Zero());
+
+        this.joystick = new TouchJoystick(options.root);
+        // 바닥을 누르면 걸어감. 클릭할 때 Shift를 누르고 있으면 달림
+        this.tapToMove = new TapToMove(this.scene, (point, event) => this.local?.moveTo(point, event.shiftKey));
 
         this.resizeObserver = new ResizeObserver(() => this.engine.resize());
         this.resizeObserver.observe(this.canvas);
@@ -200,6 +208,8 @@ export class WorldView {
         this.resizeObserver.disconnect();
         this.fps?.dispose();
         this.settingsMenu?.dispose();
+        this.tapToMove.dispose();
+        this.joystick.dispose();
         this.sounds.dispose();
         this.local?.dispose();
         this.engine.stopRenderLoop();
@@ -277,12 +287,14 @@ export class WorldView {
                     walkSpeed: this.options.walkSpeed ?? 2,
                     runSpeed: this.options.runSpeed ?? 5,
                     onStep: () => this.sounds.step(),
+                    stick: () => this.joystick.value,
                 },
                 body,
             );
         }
 
         this.local.teleport(self.pose);
+        this.cameraRig.snap(this.local.avatar.position);
         // 처음에는 아바타 뒤에서 봄
         this.camera.alpha = -self.pose.yaw - Math.PI / 2;
     }
@@ -293,8 +305,7 @@ export class WorldView {
         if (this.local) {
             this.local.update(deltaSeconds, nowMs);
             this.local.avatar.update(deltaSeconds);
-            const position = this.local.avatar.position;
-            this.camera.target.set(position.x, position.y + cameraTargetHeight, position.z);
+            this.cameraRig.update(this.local.avatar.position, deltaSeconds);
         }
 
         for (const [player, avatar] of this.remotes) {
