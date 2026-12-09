@@ -1,4 +1,4 @@
-# 개발용 DB: 계정 DB(PostgreSQL)와 필요할 때 켜는 pgAdmin. 서버와 웹 페이지는 도커 없이 이 PC에서 직접 띄움(start.sh)
+# 개발용 계정 DB(PostgreSQL). 서버와 웹 페이지는 도커 없이 이 PC에서 직접 띄움(start.sh)
 # 이 폴더의 .env(저장소에 올리지 않음, .env.example 참고)에 실제 값을 적음
 #   올리기: docker compose up -d     내리기: docker compose down (DB까지 지우려면 down -v)
 # 처음 만들 때만 database/schema.sql을 실행함. 그 뒤 바뀐 스키마는 database/migrations를 직접 적용함
@@ -10,9 +10,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: metaverse
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?.env에 ACCOUNT_DB_PASSWORD를 적어야 함}
       POSTGRES_DB: metaverse_account
     # 이 PC 안에서만 열림. 서버들이 127.0.0.1:5432로 붙음
+    # 다른 기기의 DB 프로그램(pgAdmin 등)으로 보려면 VPN 같은 사설 망으로만 이 포트를 넘김
+    #   예: tailscale serve --bg --tcp 5432 tcp://127.0.0.1:5432
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -24,25 +26,5 @@ services:
       timeout: 3s
       retries: 15
 
-  # DB를 브라우저로 보는 pgAdmin 웹판. 기본으로는 뜨지 않고 필요할 때만 켬 (메모리 200~300MB)
-  #   켜기: docker compose --profile tools up -d pgadmin     끄기: docker compose stop pgadmin
-  # .env의 PGADMIN_BIND 주소에만 엶(비우면 이 PC 안). 인터넷이나 공유기 전체(0.0.0.0)에는 열지 않음
-  # 로그인: admin@example.com / .env의 PGADMIN_PASSWORD. 등록된 "metaverse dev"는 처음 열 때 DB 비밀번호(DB_PASSWORD)를 입력
-  pgadmin:
-    image: dpage/pgadmin4:9.19.0
-    profiles: [tools]
-    environment:
-      PGADMIN_DEFAULT_EMAIL: admin@example.com
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-}
-      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
-    ports:
-      - "${PGADMIN_BIND:-127.0.0.1}:5050:80"
-    volumes:
-      - pgadmin-data:/var/lib/pgadmin
-      - ./pgadmin-servers.json:/pgadmin4/servers.json:ro
-    depends_on:
-      - postgres
-
 volumes:
   postgres-data:
-  pgadmin-data:

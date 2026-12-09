@@ -1,9 +1,0 @@
-// 스테이징 로그인 서버 설정. 컨테이너 안 /app/config/login-config.jsonc로 들어감
-// 계정 DB(ACCOUNT_DATABASE_URL)와 구글 client ID(GOOGLE_CLIENT_ID)는 compose.yaml이 .env 값으로 환경 변수를 만들어 넘김
-{
-	// 컨테이너 안이라 모든 주소에서 받음. 밖에서는 web(Caddy)만 닿음
-	"listen": { "address": "0.0.0.0", "port": 8080 },
-	// 브라우저는 HTTPS로 접속하므로(앞단 리버스 프록시가 HTTPS를 풂) 쿠키를 HTTPS로만 보냄
-	"cookie": { "secure": true },
-	"ticketLifetimeSeconds": 60
-}

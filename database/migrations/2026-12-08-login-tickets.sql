@@ -1,4 +1,4 @@
--- 2026-12-08-login-tokens.sql 다음에 넣음: 로그인 서버가 주는 게임 서버 입장권 테이블
+-- 2026-12-08-login-tokens.sql 다음에 넣음: 로그인 API 서버가 주는 게임 서버 입장권 테이블
 BEGIN;
 
 CREATE TABLE login_tickets (

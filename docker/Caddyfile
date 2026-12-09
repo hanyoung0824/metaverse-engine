@@ -1,4 +1,4 @@
-# 웹 이미지(docker/web.Dockerfile)의 Caddy 설정: 웹 페이지 파일을 주고, /auth는 로그인 서버, /ws는 게임 서버로 넘김
+# 웹 이미지(docker/web.Dockerfile)의 Caddy 설정: 웹 페이지 파일을 주고, /auth는 로그인 API 서버, /ws는 게임 서버로 넘김
 # 앞단 리버스 프록시(예: NAS)가 HTTPS를 풀어 http로 넘겨 준다고 보고 여기서는 인증서를 받지 않음
 {
 	auto_https off
@@ -22,9 +22,9 @@
 		-Server
 	}
 
-	# 로그인 서버 API. 로그인 쿠키(Path=/auth)가 페이지와 같은 주소에 붙음
+	# 로그인 API. 로그인 쿠키(Path=/auth)가 페이지와 같은 주소에 붙음
 	handle /auth/* {
-		reverse_proxy login:8080
+		reverse_proxy login-api:8080
 	}
 
 	# 게임 서버 WebSocket

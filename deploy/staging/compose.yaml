@@ -1,16 +1,17 @@
-# 스테이징: 엔진의 게임 서버, 로그인 서버, 웹 페이지와 스테이징 전용 계정 DB를 띄움. 어떤 카트리지를 올릴지는 .env가 정함
-# 인터넷 → (앞단 리버스 프록시: HTTPS, WebSocket 머리글) → web → login, server → postgres
+# 스테이징: 엔진의 게임 서버, 로그인 API 서버, 웹 페이지와 스테이징 전용 계정 DB를 띄움. 어떤 카트리지를 올릴지는 .env가 정함
+# 인터넷 → (앞단 리버스 프록시: HTTPS, WebSocket 머리글) → web → login-api, server → postgres
 # 이 폴더의 .env(저장소에 올리지 않음, .env.example 참고)에 실제 값을 적음
 #   올리기: docker compose up -d --build     내리기: docker compose down (DB까지 지우려면 down -v)
 #   로그: docker compose logs -f server
 name: metaverse-staging
 
 x-account-database: &account-database
-  ACCOUNT_DATABASE_URL: postgresql://metaverse:${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}@postgres:5432/metaverse_account
+  ACCOUNT_DATABASE_URL: postgresql://metaverse:${ACCOUNT_DB_PASSWORD:?.env에 ACCOUNT_DB_PASSWORD를 적어야 함}@postgres:5432/metaverse_account
 
 services:
   # 스테이징 전용 계정 DB. 이 PC 안(127.0.0.1:5433, dev DB가 5432)에만 엶. 인터넷이나 공유기 쪽에는 열지 않음
-  # 다른 기기에서 보려면 VPN 같은 사설 망으로만 이 포트를 넘김 (예: tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433)
+  # 다른 기기의 DB 프로그램(pgAdmin 등)으로 보려면 VPN 같은 사설 망으로만 이 포트를 넘김
+  #   예: tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433
   # 처음 만들 때만 database/schema.sql을 실행함. 그 뒤 바뀐 스키마는 database/migrations를 직접 적용함
   postgres:
     image: postgres:17
@@ -19,7 +20,7 @@ services:
       - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: metaverse
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD}
       POSTGRES_DB: metaverse_account
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -30,16 +31,17 @@ services:
       timeout: 3s
       retries: 15
 
-  login:
+  login-api:
     build:
-      context: ../../login
-    image: metaverse-staging/login
+      context: ../../apps/login-api
+      dockerfile: ../../docker/login-api.Dockerfile
+    image: metaverse-staging/login-api
     restart: unless-stopped
     environment:
       <<: *account-database
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_LOGIN_CLIENT_ID: ${GOOGLE_LOGIN_CLIENT_ID:-}
     volumes:
-      - ./login-config.jsonc:/app/config/login-config.jsonc:ro
+      - ./login-api-config.jsonc:/app/config/login-api-config.jsonc:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,12 +51,12 @@ services:
       context: ../..
       dockerfile: docker/server.Dockerfile
       additional_contexts:
-        cartridge: ${CARTRIDGE_DIR:?.env에 CARTRIDGE_DIR를 적어야 함}
+        cartridge: ${CARTRIDGE_SOURCE_DIR:?.env에 CARTRIDGE_SOURCE_DIR을 적어야 함}
     image: metaverse-staging/server
     restart: unless-stopped
     environment:
       <<: *account-database
-      METAVERSE_CARTRIDGE: ${CARTRIDGE:?.env에 CARTRIDGE를 적어야 함}
+      METAVERSE_CARTRIDGE: ${CARTRIDGE_NAME:?.env에 CARTRIDGE_NAME을 적어야 함}
     volumes:
       - ./server-config.jsonc:/app/config/server-config.jsonc:ro
     depends_on:
@@ -66,15 +68,15 @@ services:
       context: ../..
       dockerfile: docker/web.Dockerfile
       additional_contexts:
-        cartridge-client: ${CARTRIDGE_CLIENT_DIR:?.env에 CARTRIDGE_CLIENT_DIR를 적어야 함}
+        cartridge-client: ${CARTRIDGE_CLIENT_SOURCE_DIR:?.env에 CARTRIDGE_CLIENT_SOURCE_DIR를 적어야 함}
       args:
-        GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+        GOOGLE_LOGIN_CLIENT_ID: ${GOOGLE_LOGIN_CLIENT_ID:-}
     image: metaverse-staging/web
     restart: unless-stopped
     ports:
-      - "${BIND:-127.0.0.1}:${PORT:-8088}:80"
+      - "${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-8088}:80"
     depends_on:
-      - login
+      - login-api
       - server
 
 volumes:

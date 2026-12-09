@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 개발 환경을 한 번에 띄움: 계정 DB(도커), 게임 서버 빌드와 실행, 로그인 서버, 웹 페이지
+# 개발 환경을 한 번에 띄움: 계정 DB(도커), 게임 서버 빌드와 실행, 로그인 API 서버, 웹 페이지
 # 값은 이 폴더의 .env(.env.example 참고)에서 읽음. Ctrl+C로 서버들을 함께 멈춤(DB 컨테이너는 계속 떠 있음)
 #   deploy/dev/start.sh
-# 각 서버의 출력은 앞에 [server] [login] [web]을 붙여 이 터미널에 보여 줌
+# 각 서버의 출력은 앞에 [server] [login-api] [web]을 붙여 이 터미널에 보여 줌
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -18,16 +18,16 @@ set -a
 source "$here/.env"
 set +a
 
-: "${CARTRIDGE:?.env에 CARTRIDGE를 적어야 함}"
-: "${CARTRIDGE_DIR:?.env에 CARTRIDGE_DIR를 적어야 함}"
-: "${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}"
+: "${CARTRIDGE_NAME:?.env에 CARTRIDGE_NAME을 적어야 함}"
+: "${CARTRIDGE_SOURCE_DIR:?.env에 CARTRIDGE_SOURCE_DIR을 적어야 함}"
+: "${ACCOUNT_DB_PASSWORD:?.env에 ACCOUNT_DB_PASSWORD를 적어야 함}"
 
 # .env의 상대 경로는 이 폴더 기준
-cartridge_dir=$(cd "$here" && realpath "$CARTRIDGE_DIR")
-export CARTRIDGE_CLIENT_DIR=${CARTRIDGE_CLIENT_DIR:+$(cd "$here" && realpath "$CARTRIDGE_CLIENT_DIR")}
-export METAVERSE_CARTRIDGE=$CARTRIDGE
-export ACCOUNT_DATABASE_URL="postgresql://metaverse:${DB_PASSWORD}@127.0.0.1:5432/metaverse_account"
-export GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+cartridge_dir=$(cd "$here" && realpath "$CARTRIDGE_SOURCE_DIR")
+export CARTRIDGE_CLIENT_SOURCE_DIR=${CARTRIDGE_CLIENT_SOURCE_DIR:+$(cd "$here" && realpath "$CARTRIDGE_CLIENT_SOURCE_DIR")}
+export METAVERSE_CARTRIDGE=$CARTRIDGE_NAME
+export ACCOUNT_DATABASE_URL="postgresql://metaverse:${ACCOUNT_DB_PASSWORD}@127.0.0.1:5432/metaverse_account"
+export GOOGLE_LOGIN_CLIENT_ID=${GOOGLE_LOGIN_CLIENT_ID:-}
 
 # Node는 nvm으로 깔았으면 그걸 씀
 if ! command -v node >/dev/null && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
@@ -44,7 +44,7 @@ export VCPKG_ROOT=${VCPKG_ROOT:-$HOME/vcpkg}
 cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="$cartridge_dir" >/dev/null
 cmake --build --preset linux-debug
 
-for package in login web; do
+for package in apps/login-api apps/web-client; do
     if [[ ! -d "$engine/$package/node_modules" ]]; then
         (cd "$engine/$package" && npm install)
     fi
@@ -64,8 +64,8 @@ run() {
 }
 
 run server "$engine/build/linux-debug/metaverse_server" "$here/server-config.jsonc"
-run login node "$engine/login/src/main.ts" "$here/login-config.jsonc"
-run web bash -c "cd '$engine/web' && exec npx vite"
+run login-api node "$engine/apps/login-api/src/main.ts" "$here/login-api-config.jsonc"
+run web bash -c "cd '$engine/apps/web-client' && exec npx vite"
 
-echo "웹 페이지: http://${BIND:-127.0.0.1}:${PORT:-5173}  (Ctrl+C로 멈춤)"
+echo "웹 페이지: http://${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-5173}  (Ctrl+C로 멈춤)"
 wait
