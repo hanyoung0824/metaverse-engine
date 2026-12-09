@@ -43,8 +43,8 @@ export class WorldView {
     constructor(private readonly options: WorldOptions) {
         this.canvas = document.createElement('canvas');
         this.canvas.style.width = '100%';
-        // 자리의 높이가 정해져 있지 않으므로 화면 높이의 70%로 둠. 카트리지가 view.canvas.style로 바꿀 수 있음
-        this.canvas.style.height = '70vh';
+        // 받은 자리를 가득 채움. 엔진 웹 페이지는 입장하면 그 자리를 창 전체로 키움
+        this.canvas.style.height = '100%';
         this.canvas.style.display = 'block';
         this.canvas.style.touchAction = 'none';
         options.root.append(this.canvas);

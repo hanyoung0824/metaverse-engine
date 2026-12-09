@@ -83,8 +83,14 @@ const client = new EngineClient({ url: serverUrl, contentProtocolVersion: cartri
 // 이 페이지에서 한 번 들어갔으면, 재접속해 세션이 없을 때 묻지 않고 다시 들어감
 let playing = false;
 
+// 입장하면 게임 화면(#game)이 창 전체를 덮음. 연결 안내(#status)만 그 위에 겹쳐 보임
+function setPlaying(value: boolean): void {
+    playing = value;
+    document.body.classList.toggle('playing', value);
+}
+
 client.onEntered = (user) => {
-    playing = true;
+    setPlaying(true);
     welcome.textContent = `${user.nickname}님 환영합니다`;
     show('lobby');
     // 게임 화면은 카트리지가 새로 그림
@@ -112,7 +118,7 @@ client.onConnected = () => {
 client.onDisconnected = (info) => {
     // 다른 곳에서 이 계정으로 들어오며 이 세션을 끝냄. 게임 화면을 치우고 계정 화면으로 돌아감
     if (info.reason === DisconnectReason.Kicked) {
-        playing = false;
+        setPlaying(false);
         game.replaceChildren();
         startLogin()
             .then(() => {

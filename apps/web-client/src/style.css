@@ -50,3 +50,31 @@ input {
 [hidden] {
     display: none !important;
 }
+
+/* 입장한 뒤: 게임 화면이 창 전체를 덮음. 연결 안내만 위에 겹쳐 보임 */
+body.playing {
+    margin: 0;
+    overflow: hidden;
+}
+
+body.playing #game {
+    position: fixed;
+    inset: 0;
+}
+
+body.playing #status {
+    position: fixed;
+    top: 0.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1;
+    margin: 0;
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.4rem;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+}
+
+body.playing #status:empty {
+    display: none;
+}
