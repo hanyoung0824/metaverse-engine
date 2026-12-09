@@ -1,9 +1,10 @@
 // 게임 화면 우상단의 설정 버튼과 메뉴. 프레임 상한과 FPS 표시를 고름
-// 고른 값은 이 브라우저에 저장해 다음 입장에도 씀
+// 고른 값은 이 브라우저에 저장해 다음 입장에도 씀. 저장은 이 파일의 load*/save*가 맡음
 
 export type FrameLimit = '60' | 'unlimited';
 
-const storageKey = 'metaverse.frameLimit';
+const frameLimitKey = 'metaverse.frameLimit';
+const showFpsKey = 'metaverse.showFps';
 
 const frameLimitLabels: Record<FrameLimit, string> = {
     '60': '60fps',
@@ -13,7 +14,7 @@ const frameLimitLabels: Record<FrameLimit, string> = {
 // 저장한 값. 없거나 저장소를 못 쓰면 null
 export function loadFrameLimit(): FrameLimit | null {
     try {
-        const value = localStorage.getItem(storageKey);
+        const value = localStorage.getItem(frameLimitKey);
         return value === '60' || value === 'unlimited' ? value : null;
     } catch {
         return null;
@@ -22,7 +23,28 @@ export function loadFrameLimit(): FrameLimit | null {
 
 function saveFrameLimit(limit: FrameLimit): void {
     try {
-        localStorage.setItem(storageKey, limit);
+        localStorage.setItem(frameLimitKey, limit);
+    } catch {
+        // 저장하지 못해도 이번 입장에는 적용됨
+    }
+}
+
+// 좌상단 FPS 표시를 켰는지. 기본은 꺼짐
+export function loadShowFps(): boolean {
+    try {
+        return localStorage.getItem(showFpsKey) === '1';
+    } catch {
+        return false;
+    }
+}
+
+export function saveShowFps(show: boolean): void {
+    try {
+        if (show) {
+            localStorage.setItem(showFpsKey, '1');
+        } else {
+            localStorage.removeItem(showFpsKey);
+        }
     } catch {
         // 저장하지 못해도 이번 입장에는 적용됨
     }

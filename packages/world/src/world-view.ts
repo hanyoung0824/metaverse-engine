@@ -16,11 +16,10 @@ import '@babylonjs/loaders/glTF';
 import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
 
 import { Avatar } from './avatar.js';
-import { isDevMode, setDevMode } from './debug/dev-mode.js';
 import { FpsOverlay } from './debug/fps-overlay.js';
 import { LocalPlayer } from './local-player.js';
 import type { WorldOptions } from './options.js';
-import { frameLimitFps, loadFrameLimit, SettingsMenu } from './settings-menu.js';
+import { frameLimitFps, loadFrameLimit, loadShowFps, saveShowFps, SettingsMenu } from './settings-menu.js';
 import { SoundLayer } from './sound-layer.js';
 
 // 카메라가 보는 높이(m). 아바타 가슴께
@@ -85,7 +84,7 @@ export class WorldView {
         this.resizeObserver = new ResizeObserver(() => this.engine.resize());
         this.resizeObserver.observe(this.canvas);
 
-        this.fps = isDevMode(options.dev) ? new FpsOverlay(this.engine, options.root) : null;
+        this.fps = loadShowFps() ? new FpsOverlay(this.engine, options.root) : null;
 
         // 사용자가 메뉴에서 고른 값이 있으면 카트리지 기본값보다 앞섬
         const savedLimit = loadFrameLimit();
@@ -107,7 +106,7 @@ export class WorldView {
 
     // 좌상단 FPS 표시를 켜고 끔. 이 브라우저에 저장해 다음 입장에도 씀
     showFps(show: boolean): void {
-        setDevMode(show);
+        saveShowFps(show);
 
         if (show && !this.fps) {
             this.fps = new FpsOverlay(this.engine, this.options.root);

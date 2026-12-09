@@ -35,10 +35,8 @@ export interface WorldOptions {
     // 초당 그리는 횟수 상한의 기본값. 없으면 60, 0이면 모니터 주사율대로 그림
     // 사용자가 설정 메뉴에서 60fps나 제한 없음을 고르면 그 값을 씀
     maxFps?: number;
-    // 우상단 설정 버튼(프레임 상한 선택). false면 숨김
+    // 우상단 설정 버튼(프레임 상한, FPS 표시). false면 숨김
     settingsMenu?: boolean;
     // 포커스를 잃은 창에서 초당 그리는 횟수. 없으면 15, 0이면 줄이지 않음. 10보다 낮추면 애니메이션이 느려짐
     backgroundFps?: number;
-    // 개발 모드(좌상단 FPS 표시). 없으면 주소의 ?dev나 설정 메뉴의 "FPS 표시"를 따름(debug/dev-mode.ts)
-    dev?: boolean;
 }
