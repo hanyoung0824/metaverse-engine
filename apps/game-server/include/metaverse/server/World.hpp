@@ -25,12 +25,13 @@ namespace metaverse
         // 초당 최대 이동 거리. 달리기를 포함한 가장 빠른 속도로 둠
         float maxSpeed = 7.0f;
 
-        // 이 주기마다 바뀐 자세를 묶어 보냄
-        std::chrono::milliseconds snapshotInterval{100};
+        // 이 주기마다 바뀐 자세를 묶어 보냄(기본 50ms, 20Hz)
+        std::chrono::milliseconds snapshotInterval{50};
 
         // 한 사람이 보낼 수 있는 Move. 초당 movesPerSecond개, 몰아서 moveBurst개까지. 넘친 것은 버림
-        double movesPerSecond = 20.0;
-        double moveBurst = 40.0;
+        // 클라는 움직이는 동안 초당 20번쯤 보내고 동작이 바뀌면 더 보내므로 여유를 둠
+        double movesPerSecond = 30.0;
+        double moveBurst = 60.0;
     };
 
     // 입장한 사용자들이 함께 있는 3D 공간 하나. 지금은 서버 전체가 한 공간

@@ -3,8 +3,8 @@ import { Motion, type Pose, type WorldClient } from '@metaverse/client';
 
 import type { Avatar } from './avatar.js';
 
-// 움직이는 동안 자세를 보내는 간격(ms). 서버 스냅숏 주기(기본 100ms)와 맞춤
-const sendIntervalMs = 100;
+// 움직이는 동안 자세를 보내는 간격(ms). 서버 스냅숏 주기(기본 50ms, 20Hz)와 맞춤
+const sendIntervalMs = 50;
 // 몸의 충돌 반지름과 키의 절반(m). 벽을 지날 때 씀
 const bodyRadius = 0.35;
 const bodyHalfHeight = 0.9;

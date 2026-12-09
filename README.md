@@ -35,7 +35,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 - `Cartridge`: 콘텐츠가 구현하는 인터페이스. 패킷 등록과 입장, 퇴장 훅
 - `Database`: PostgreSQL 작업을 DB 스레드에서 차례로 실행하고, 콜백은 네트워크 스레드에서 실행함
 - `User`(세션에 묶인 입장 사용자, 계정 id `getUserId()`), `UserManager`(입장한 사용자 목록, 닉네임 중복 확인, 브로드캐스트)
-- `World`: 3D 위치 동기화. 카트리지가 `onLoad()`에서 `engine.enableWorld(WorldSettings)`로 켬. 입장한 사용자에게 엔티티를 주고, `Move`를 속도(`maxSpeed`), 범위(`boundsMin`, `boundsMax`), 횟수로 검사해 받아들이고, 바뀐 자세를 `snapshotInterval`(기본 100ms)마다 묶어 `WorldSnapshot`으로 보냄. 서버 전체가 한 공간
+- `World`: 3D 위치 동기화. 카트리지가 `onLoad()`에서 `engine.enableWorld(WorldSettings)`로 켬. 입장한 사용자에게 엔티티를 주고, `Move`를 속도(`maxSpeed`), 범위(`boundsMin`, `boundsMax`), 횟수로 검사해 받아들이고, 바뀐 자세를 `snapshotInterval`(기본 50ms, 20Hz)마다 묶어 `WorldSnapshot`으로 보냄. 서버 전체가 한 공간
 
 ## 로그인
 
@@ -76,7 +76,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 | 클라이언트 → 서버 | 서버 → 클라이언트 |
 |---|---|
 | | 입장, 재접속하면 `WorldEntered(내 엔티티 id, 자세)`, 이미 있던 사람마다 `PlayerJoined(엔티티 id, userId, 닉네임, 자세)` |
-| `Move(자세)` 움직이는 동안 초당 10번쯤 | 거부하면 본인에게 `MoveRejected(서버 자세)` |
+| `Move(자세)` 움직이는 동안 초당 20번쯤 | 거부하면 본인에게 `MoveRejected(서버 자세)` |
 | | 주기마다 `WorldSnapshot(서버 시각, [엔티티 id, 자세]…)`, 나가면 `PlayerLeft(엔티티 id)` |
 
 - 로그인 토큰: 쿠키 `metaverse_login`에 `HttpOnly; SameSite=Strict; Path=/auth`로 둡니다. 페이지의 JS는 읽지 못합니다. 브라우저마다 하나씩 생기고, DB(`login_tokens`)에는 SHA-256만 둡니다. HTTPS로 서비스하면 설정의 `cookie.secure`를 켭니다
@@ -136,7 +136,7 @@ world.maxSpeed = 7; // 달리기를 포함한 가장 빠른 속도(m/s)
 engine.enableWorld(world);
 ```
 
-클라이언트에서는 `client.world`(`WorldClient`)가 접속할 때부터 월드 패킷을 받아 두고, 다른 사람의 자세를 서버 시각 기준으로 150ms 늦게 보간합니다.
+클라이언트에서는 `client.world`(`WorldClient`)가 접속할 때부터 월드 패킷을 받아 두고, 다른 사람의 자세를 서버 시각 기준으로 100ms 늦게 보간합니다.
 `packages/world`(`@metaverse/world`)는 그걸 Babylon.js로 그립니다. 클라이언트 카트리지의 `enter()`에서 부릅니다.
 
 ```ts

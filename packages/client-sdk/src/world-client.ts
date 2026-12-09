@@ -55,7 +55,7 @@ export class RemotePlayer {
 }
 
 export interface WorldClientOptions {
-    // 다른 사람을 이만큼 늦게 그림. 스냅숏 주기(기본 100ms)보다 조금 길게 둬야 두 스냅숏 사이를 보간할 수 있음
+    // 다른 사람을 이만큼 늦게 그림. 스냅숏 주기(기본 50ms)의 두 배쯤 둬야 패킷 하나가 늦어도 두 스냅숏 사이를 보간할 수 있음
     interpolationDelayMs?: number;
     // 서버 스냅숏 주기. 오래 멈춰 있던 사람이 움직이기 시작할 때 미끄러지지 않게 씀
     snapshotIntervalMs?: number;
@@ -81,8 +81,8 @@ export class WorldClient {
         private readonly connection: Pick<Connection, 'on' | 'send' | 'isConnected'>,
         options: WorldClientOptions = {},
     ) {
-        this.interpolationDelay = options.interpolationDelayMs ?? 150;
-        this.snapshotInterval = options.snapshotIntervalMs ?? 100;
+        this.interpolationDelay = options.interpolationDelayMs ?? 100;
+        this.snapshotInterval = options.snapshotIntervalMs ?? 50;
         this.now = options.now ?? (() => performance.now());
 
         connection.on(WorldEntered, (packet) => this.handleEntered(packet));
@@ -101,7 +101,7 @@ export class WorldClient {
         return this.playersById;
     }
 
-    // 내 자세를 보냄. 몇 번 보낼지는 부르는 쪽이 정함(움직이는 동안 초당 10번쯤, 멈추면 바뀔 때만)
+    // 내 자세를 보냄. 몇 번 보낼지는 부르는 쪽이 정함(움직이는 동안 초당 20번쯤, 멈추면 바뀔 때만)
     sendMove(pose: Pose): void {
         if (this.selfValue && this.connection.isConnected) {
             this.connection.send(Move, { pose });
