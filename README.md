@@ -86,7 +86,7 @@ npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌�
 - `AuthClient`: 로그인 API. 게스트, 구글 로그인, 계정 연동, 로그아웃, 입장권. 쿠키는 브라우저가 들고 다님
 - `EngineClient`: 게임 서버 접속, 입장권 로그인, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
 - `Connection`: realtime-net 규칙 그대로. ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
-- `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, uint64는 bigint, 문자열은 UTF-8)
+- `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, int32, float32, uint64는 bigint, 문자열은 UTF-8)
 - `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김
 - `ClientCartridge`: 클라이언트 카트리지가 내보내는 모양 (제목, 콘텐츠 프로토콜 버전, 입장 뒤 게임 화면을 그리는 `enter()`)
 

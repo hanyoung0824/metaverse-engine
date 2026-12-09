@@ -63,6 +63,31 @@ describe('packet format', () => {
         expect(Array.from(bytes.subarray(6, 14))).toEqual([1, 0, 0, 0, 0, 0, 0, 0]);
     });
 
+    it('writes int32 and float32 little-endian and reads them back', () => {
+        const Numbers = definePacket<{ i: number; f: number }>('Numbers', 100, {
+            read: (reader) => ({ i: reader.readInt32(), f: reader.readFloat32() }),
+            write: (writer, value) => {
+                writer.writeInt32(value.i);
+                writer.writeFloat32(value.f);
+            },
+        });
+
+        const bytes = serialize(Numbers, { i: -2, f: 1.5 });
+        // -2 = 0xfffffffe, 1.5 = 0x3fc00000
+        expect(Array.from(bytes.subarray(4))).toEqual([0xfe, 0xff, 0xff, 0xff, 0x00, 0x00, 0xc0, 0x3f]);
+
+        expect(roundTrip(Numbers, { i: -0x8000_0000, f: -12.25 })).toEqual({ i: -0x8000_0000, f: -12.25 });
+        expect(roundTrip(Numbers, { i: 0x7fff_ffff, f: 0 })).toEqual({ i: 0x7fff_ffff, f: 0 });
+        // float32로 반올림됨
+        expect(roundTrip(Numbers, { i: 0, f: 0.1 }).f).toBe(Math.fround(0.1));
+
+        expect(() => serialize(Numbers, { i: 0x8000_0000, f: 0 })).toThrow(RangeError);
+        expect(() => serialize(Numbers, { i: 1.5, f: 0 })).toThrow(RangeError);
+        expect(() => serialize(Numbers, { i: 0, f: Number.NaN })).toThrow(RangeError);
+        expect(() => serialize(Numbers, { i: 0, f: Number.POSITIVE_INFINITY })).toThrow(RangeError);
+        expect(() => readBody(Numbers, new Uint8Array([0, 0, 0, 0, 0, 0, 0]))).toThrow(PacketError);
+    });
+
     it('rejects short, long and invalid bodies', () => {
         expect(() => readBody(TicketLogin, new Uint8Array([5, 0, 97]))).toThrow(PacketError);
         expect(() => readBody(TicketLogin, new Uint8Array([1, 0, 97, 0]))).toThrow(PacketError);

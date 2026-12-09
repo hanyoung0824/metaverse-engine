@@ -1,6 +1,7 @@
 // realtime-net 패킷 형식
 //   | size (2바이트) | id (2바이트) | body (size - 4 바이트) |
-// size는 헤더를 포함한 전체 길이, 모든 정수는 little-endian. 문자열은 UTF-8 바이트 길이(uint16) 뒤에 바이트
+// size는 헤더를 포함한 전체 길이, 모든 정수와 실수는 little-endian. 문자열은 UTF-8 바이트 길이(uint16) 뒤에 바이트
+// int32는 2의 보수, float32는 IEEE 754 binary32
 
 // 헤더를 포함한 패킷 최대 크기
 export const maxPacketSize = 4096;
@@ -15,6 +16,8 @@ export class PacketError extends Error {}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
+// float32 변환용
+const scratch = new DataView(new ArrayBuffer(4));
 
 export class PacketReader {
     private position = 0;
@@ -38,6 +41,23 @@ export class PacketReader {
 
         this.position += 8;
         return value;
+    }
+
+    readInt32(): number {
+        this.need(4);
+        const value =
+            this.data[this.position] |
+            (this.data[this.position + 1] << 8) |
+            (this.data[this.position + 2] << 16) |
+            (this.data[this.position + 3] << 24);
+        this.position += 4;
+        return value;
+    }
+
+    // NaN, 무한대도 그대로 읽음. 쓰는 쪽에서 Number.isFinite()로 걸러야 함
+    readFloat32(): number {
+        scratch.setInt32(0, this.readInt32(), true);
+        return scratch.getFloat32(0, true);
     }
 
     readString(): string {
@@ -87,6 +107,24 @@ export class PacketWriter {
         for (let shift = 0n; shift < 64n; shift += 8n) {
             this.bytes.push(Number((value >> shift) & 0xffn));
         }
+    }
+
+    writeInt32(value: number): void {
+        if (!Number.isInteger(value) || value < -0x8000_0000 || value > 0x7fff_ffff) {
+            throw new RangeError(`not an int32: ${value}`);
+        }
+
+        this.bytes.push(value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >>> 24) & 0xff);
+    }
+
+    // float32로 반올림해 씀. NaN, 무한대는 서버가 조작된 패킷으로 보므로 RangeError
+    writeFloat32(value: number): void {
+        if (!Number.isFinite(value)) {
+            throw new RangeError(`not a finite number: ${value}`);
+        }
+
+        scratch.setFloat32(0, value, true);
+        this.writeInt32(scratch.getInt32(0, true));
     }
 
     writeString(value: string): void {
