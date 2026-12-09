@@ -16,6 +16,8 @@ import '@babylonjs/loaders/glTF';
 import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
 
 import { Avatar } from './avatar.js';
+import { isDevMode } from './debug/dev-mode.js';
+import { FpsOverlay } from './debug/fps-overlay.js';
 import { LocalPlayer } from './local-player.js';
 import type { WorldOptions } from './options.js';
 import { SoundLayer } from './sound-layer.js';
@@ -38,6 +40,7 @@ export class WorldView {
     private readonly extras = new Set<Avatar>();
     private readonly sounds = new SoundLayer();
     private readonly resizeObserver: ResizeObserver;
+    private readonly fps: FpsOverlay | null;
     private disposed = false;
 
     constructor(private readonly options: WorldOptions) {
@@ -77,6 +80,8 @@ export class WorldView {
 
         this.resizeObserver = new ResizeObserver(() => this.engine.resize());
         this.resizeObserver.observe(this.canvas);
+
+        this.fps = isDevMode(options.dev) ? new FpsOverlay(this.engine, options.root) : null;
     }
 
     // 맵, 아바타 모델, 소리를 받은 뒤 월드 패킷을 따라 아바타를 만들고 그리기 시작함
@@ -116,6 +121,7 @@ export class WorldView {
             last = now;
             this.update(delta, now);
             this.scene.render();
+            this.fps?.frame(now);
         });
     }
 
@@ -146,6 +152,7 @@ export class WorldView {
         world.onMoveRejected = undefined;
 
         this.resizeObserver.disconnect();
+        this.fps?.dispose();
         this.sounds.dispose();
         this.local?.dispose();
         this.engine.stopRenderLoop();

@@ -32,4 +32,6 @@ export interface WorldOptions {
     runSpeed?: number;
     // 저사양 기기용. 1보다 크면 그만큼 낮은 해상도로 그림
     hardwareScaling?: number;
+    // 개발 모드(좌상단 FPS 표시). 없으면 주소의 ?dev를 따름(debug/dev-mode.ts)
+    dev?: boolean;
 }
