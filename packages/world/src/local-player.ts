@@ -84,7 +84,8 @@ export class LocalPlayer {
             const ahead = this.camera.target.subtract(this.camera.position);
             ahead.y = 0;
             ahead.normalize();
-            const side = Vector3.Cross(Vector3.Up(), ahead).normalize();
+            // 오른손 좌표계라 앞 × 위가 화면 오른쪽
+            const side = Vector3.Cross(ahead, Vector3.Up()).normalize();
             const direction = ahead.scale(forward).add(side.scale(right)).normalize();
             const speed = this.running ? this.options.runSpeed : this.options.walkSpeed;
 

@@ -28,6 +28,8 @@ export class Avatar {
     readonly root: TransformNode;
     private readonly clips = new Map<Motion, Clip>();
     private motion = Motion.Idle;
+    // 이 아바타만 쓰는 재질(이름표, 캡슐). 모델 재질은 다른 아바타와 같이 쓰므로 여기 넣지 않음
+    private readonly ownMaterials: StandardMaterial[] = [];
 
     constructor(scene: Scene, nickname: string, model: { container: AssetContainer; options: AvatarModel } | null) {
         this.root = new TransformNode(`avatar:${nickname}`, scene);
@@ -89,7 +91,12 @@ export class Avatar {
             clip.group.dispose();
         }
 
-        this.root.dispose(false, true);
+        // 모델 재질과 텍스처는 다른 아바타도 쓰므로 노드만 지움. 같이 지우면 남은 아바타가 하얗게 나옴
+        this.root.dispose(false, false);
+
+        for (const material of this.ownMaterials) {
+            material.dispose(true, true);
+        }
     }
 
     private attachModel(container: AssetContainer, options: AvatarModel): void {
@@ -148,6 +155,7 @@ export class Avatar {
         material.diffuseColor = Color3.FromHSV(Math.random() * 360, 0.5, 0.9);
         body.material = material;
         nose.material = material;
+        this.ownMaterials.push(material);
     }
 
     private attachLabel(scene: Scene, nickname: string): void {
@@ -174,6 +182,7 @@ export class Avatar {
         material.disableLighting = true;
         material.useAlphaFromDiffuseTexture = true;
         material.backFaceCulling = false;
+        this.ownMaterials.push(material);
 
         const plane = MeshBuilder.CreatePlane('label', { width: 1.6, height: 0.3 }, scene);
         plane.material = material;
