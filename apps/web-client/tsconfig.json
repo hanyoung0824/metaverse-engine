@@ -10,8 +10,12 @@
         "skipLibCheck": true,
         "isolatedModules": true,
         "verbatimModuleSyntax": true,
+        "allowImportingTsExtensions": true,
         "types": ["vite/client", "node"],
-        "paths": { "@metaverse/client": ["../../packages/client-sdk/src/index.ts"] }
+        "paths": {
+            "@metaverse/client": ["../../packages/client-sdk/src/index.ts"],
+            "@metaverse/world": ["../../packages/world/src/index.ts"]
+        }
     },
-    "include": ["src", "vite.config.ts"]
+    "include": ["src", "vite.config.ts", "cartridge-assets.ts"]
 }

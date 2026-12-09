@@ -21,10 +21,13 @@ import {
     TicketLogin,
 } from './engine-protocol.js';
 import type { PacketType } from './packet.js';
+import { WorldClient, type WorldClientOptions } from './world-client.js';
 
 export interface EngineClientOptions extends Omit<ConnectionOptions, 'protocolVersion'> {
     // 카트리지의 프로토콜 버전(0~255). 서버 카트리지의 getProtocolVersion()과 같아야 접속됨
     contentProtocolVersion: number;
+    // 월드(위치 동기화) 보간 설정
+    world?: WorldClientOptions;
 }
 
 export interface EnteredUser {
@@ -66,6 +69,8 @@ export class EngineClient {
     onLoggedOut?: () => void;
 
     readonly connection: Connection;
+    // 서버 카트리지가 월드를 켰을 때 쓰는 위치 동기화 상태. 켜지 않았으면 self가 계속 null
+    readonly world: WorldClient;
 
     private userIdValue: bigint | null = null;
     private providerValue = AuthProvider.Guest;
@@ -79,6 +84,7 @@ export class EngineClient {
 
         this.connection.on(LoginResultPacket, (packet) => this.handleLoginResult(packet));
         this.connection.on(SetNicknameResultPacket, (packet) => this.handleSetNicknameResult(packet));
+        this.world = new WorldClient(this.connection, options.world);
 
         this.connection.onConnected = () => this.onConnected?.();
         this.connection.onDisconnected = (info) => {
@@ -193,6 +199,7 @@ export class EngineClient {
 
     private clearUser(): void {
         const wasLoggedIn = this.userIdValue !== null;
+        this.world.clear();
         this.userIdValue = null;
         this.providerValue = AuthProvider.Guest;
         this.nicknameValue = '';

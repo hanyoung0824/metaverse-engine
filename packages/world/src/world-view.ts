@@ -1,0 +1,255 @@
+import {
+    ArcRotateCamera,
+    Color3,
+    Color4,
+    DirectionalLight,
+    Engine,
+    HemisphericLight,
+    LoadAssetContainerAsync,
+    MeshBuilder,
+    Scene,
+    StandardMaterial,
+    Vector3,
+    type AssetContainer,
+} from '@babylonjs/core';
+import '@babylonjs/loaders/glTF';
+import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
+
+import { Avatar } from './avatar.js';
+import { LocalPlayer } from './local-player.js';
+import type { WorldOptions } from './options.js';
+import { SoundLayer } from './sound-layer.js';
+
+// 카메라가 보는 높이(m). 아바타 가슴께
+const cameraTargetHeight = 1.4;
+
+// 3D 월드 화면 하나. createWorld()가 만들고, 카트리지는 다시 입장할 때나 나갈 때 dispose()를 부름
+// 서버가 월드를 켜지 않았으면(client.world.self가 오지 않으면) 맵만 그리고 아바타는 없음
+export class WorldView {
+    readonly engine: Engine;
+    readonly scene: Scene;
+    readonly camera: ArcRotateCamera;
+    readonly canvas: HTMLCanvasElement;
+
+    private avatarModel: AssetContainer | null = null;
+    private local: LocalPlayer | null = null;
+    private readonly remotes = new Map<RemotePlayer, Avatar>();
+    // 서버 없이 붙인 아바타(시험, 성능 측정용)
+    private readonly extras = new Set<Avatar>();
+    private readonly sounds = new SoundLayer();
+    private readonly resizeObserver: ResizeObserver;
+    private disposed = false;
+
+    constructor(private readonly options: WorldOptions) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.style.width = '100%';
+        // 자리의 높이가 정해져 있지 않으므로 화면 높이의 70%로 둠. 카트리지가 view.canvas.style로 바꿀 수 있음
+        this.canvas.style.height = '70vh';
+        this.canvas.style.display = 'block';
+        this.canvas.style.touchAction = 'none';
+        options.root.append(this.canvas);
+
+        this.engine = new Engine(this.canvas, true, { stencil: false, preserveDrawingBuffer: false }, true);
+        this.engine.setHardwareScalingLevel(options.hardwareScaling ?? 1);
+
+        this.scene = new Scene(this.engine);
+        // glTF와 같은 좌표계. 서버 좌표, 맵을 만든 도구의 좌표가 그대로 맞음
+        this.scene.useRightHandedSystem = true;
+        this.scene.collisionsEnabled = true;
+        this.scene.clearColor = new Color4(0.62, 0.75, 0.88, 1);
+
+        const sky = new HemisphericLight('sky', new Vector3(0, 1, 0), this.scene);
+        sky.intensity = 0.8;
+        sky.groundColor = new Color3(0.35, 0.33, 0.3);
+        const sun = new DirectionalLight('sun', new Vector3(-0.4, -1, -0.3), this.scene);
+        sun.intensity = 0.7;
+
+        this.camera = new ArcRotateCamera('camera', -Math.PI / 2, 1.15, 6, new Vector3(0, cameraTargetHeight, 0), this.scene);
+        this.camera.lowerRadiusLimit = 2;
+        this.camera.upperRadiusLimit = 14;
+        this.camera.lowerBetaLimit = 0.3;
+        this.camera.upperBetaLimit = 1.5;
+        this.camera.wheelDeltaPercentage = 0.01;
+        this.camera.minZ = 0.1;
+        // 방향키는 아바타가 씀
+        this.camera.inputs.removeByType('ArcRotateCameraKeyboardMoveInput');
+        this.camera.attachControl(this.canvas, true);
+
+        this.resizeObserver = new ResizeObserver(() => this.engine.resize());
+        this.resizeObserver.observe(this.canvas);
+    }
+
+    // 맵, 아바타 모델, 소리를 받은 뒤 월드 패킷을 따라 아바타를 만들고 그리기 시작함
+    async start(): Promise<void> {
+        const [map, avatarModel] = await Promise.all([
+            this.options.map ? LoadAssetContainerAsync(this.options.map, this.scene) : null,
+            this.options.avatar ? LoadAssetContainerAsync(this.options.avatar.url, this.scene) : null,
+        ]);
+
+        if (this.disposed) {
+            map?.dispose();
+            avatarModel?.dispose();
+            return;
+        }
+
+        if (map) {
+            this.addMap(map);
+        } else {
+            this.addGround();
+        }
+
+        this.avatarModel = avatarModel;
+        void this.sounds.load(this.options.sounds ?? {});
+        this.followWorld();
+
+        let last = performance.now();
+        this.engine.runRenderLoop(() => {
+            // 페이지가 게임 화면을 치웠으면(다른 곳에서 로그인해 끊김 등) 멈춤
+            if (!this.canvas.isConnected) {
+                this.dispose();
+                return;
+            }
+
+            const now = performance.now();
+            // 탭이 숨었다 돌아오면 한꺼번에 움직이지 않게 자름
+            const delta = Math.min(0.1, (now - last) / 1000);
+            last = now;
+            this.update(delta, now);
+            this.scene.render();
+        });
+    }
+
+    // 서버 없이 아바타를 붙임. 시험이나 성능 측정용. 다 쓰면 removeAvatar()
+    addAvatar(nickname: string, pose: Pose): Avatar {
+        const avatar = this.createAvatar(nickname);
+        avatar.setPose(pose);
+        this.extras.add(avatar);
+        return avatar;
+    }
+
+    removeAvatar(avatar: Avatar): void {
+        if (this.extras.delete(avatar)) {
+            avatar.dispose();
+        }
+    }
+
+    dispose(): void {
+        if (this.disposed) {
+            return;
+        }
+
+        this.disposed = true;
+        const world = this.options.client.world;
+        world.onEntered = undefined;
+        world.onPlayerJoined = undefined;
+        world.onPlayerLeft = undefined;
+        world.onMoveRejected = undefined;
+
+        this.resizeObserver.disconnect();
+        this.sounds.dispose();
+        this.local?.dispose();
+        this.engine.stopRenderLoop();
+        this.scene.dispose();
+        this.engine.dispose();
+        this.canvas.remove();
+    }
+
+    private addMap(map: AssetContainer): void {
+        map.addAllToScene();
+
+        for (const mesh of map.meshes) {
+            if (mesh.name.toLowerCase().startsWith('collider')) {
+                // 충돌 전용. 보이지 않고 바닥 광선에도 걸리지 않음
+                mesh.isVisible = false;
+                mesh.isPickable = false;
+                mesh.checkCollisions = true;
+            } else {
+                mesh.isPickable = true;
+            }
+        }
+
+        // 충돌 메시가 없으면 보이는 메시로 막음
+        if (!map.meshes.some((mesh) => mesh.checkCollisions)) {
+            for (const mesh of map.meshes) {
+                mesh.checkCollisions = true;
+            }
+        }
+    }
+
+    // 맵이 없을 때 쓰는 100m 바닥
+    private addGround(): void {
+        const ground = MeshBuilder.CreateGround('ground', { width: 100, height: 100 }, this.scene);
+        const material = new StandardMaterial('ground', this.scene);
+        material.diffuseColor = new Color3(0.45, 0.55, 0.4);
+        ground.material = material;
+        ground.isPickable = true;
+    }
+
+    private createAvatar(nickname: string): Avatar {
+        const model = this.avatarModel && this.options.avatar ? { container: this.avatarModel, options: this.options.avatar } : null;
+        return new Avatar(this.scene, nickname, model);
+    }
+
+    // 월드 상태를 따라감. 이미 받아 둔 상태(입장 직후 온 패킷)부터 그림
+    private followWorld(): void {
+        const world = this.options.client.world;
+
+        world.onEntered = (self) => this.enterLocal(self);
+        world.onPlayerJoined = (player) => this.remotes.set(player, this.createAvatar(player.nickname));
+        world.onPlayerLeft = (player) => {
+            this.remotes.get(player)?.dispose();
+            this.remotes.delete(player);
+        };
+        world.onMoveRejected = (pose) => this.local?.teleport(pose);
+
+        if (world.self) {
+            this.enterLocal(world.self);
+        }
+
+        for (const player of world.players.values()) {
+            this.remotes.set(player, this.createAvatar(player.nickname));
+        }
+    }
+
+    private enterLocal(self: WorldSelf): void {
+        if (!this.local) {
+            const body = MeshBuilder.CreateCapsule('local-body', { height: 1.8, radius: 0.35 }, this.scene);
+            this.local = new LocalPlayer(
+                this.scene,
+                this.createAvatar(this.options.user.nickname),
+                this.camera,
+                this.options.client.world,
+                {
+                    walkSpeed: this.options.walkSpeed ?? 2,
+                    runSpeed: this.options.runSpeed ?? 5,
+                    onStep: () => this.sounds.step(),
+                },
+                body,
+            );
+        }
+
+        this.local.teleport(self.pose);
+        // 처음에는 아바타 뒤에서 봄
+        this.camera.alpha = -self.pose.yaw - Math.PI / 2;
+    }
+
+    private update(deltaSeconds: number, nowMs: number): void {
+        const world = this.options.client.world;
+
+        if (this.local) {
+            this.local.update(deltaSeconds, nowMs);
+            this.local.avatar.update(deltaSeconds);
+            const position = this.local.avatar.position;
+            this.camera.target.set(position.x, position.y + cameraTargetHeight, position.z);
+        }
+
+        for (const [player, avatar] of this.remotes) {
+            avatar.setPose(world.samplePose(player));
+            avatar.update(deltaSeconds);
+        }
+
+        for (const avatar of this.extras) {
+            avatar.update(deltaSeconds);
+        }
+    }
+}
