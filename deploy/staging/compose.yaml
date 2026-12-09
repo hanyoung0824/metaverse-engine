@@ -9,11 +9,14 @@ x-account-database: &account-database
   ACCOUNT_DATABASE_URL: postgresql://metaverse:${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}@postgres:5432/metaverse_account
 
 services:
-  # 스테이징 전용 계정 DB. 밖으로 포트를 열지 않음
+  # 스테이징 전용 계정 DB. 이 PC 안(127.0.0.1:5433, dev DB가 5432)에만 엶. 인터넷이나 공유기 쪽에는 열지 않음
+  # 다른 기기에서 보려면 VPN 같은 사설 망으로만 이 포트를 넘김 (예: tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433)
   # 처음 만들 때만 database/schema.sql을 실행함. 그 뒤 바뀐 스키마는 database/migrations를 직접 적용함
   postgres:
     image: postgres:17
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: metaverse
       POSTGRES_PASSWORD: ${DB_PASSWORD}
