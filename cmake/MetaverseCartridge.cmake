@@ -3,7 +3,7 @@
 # 서버는 엔진 설정의 "cartridge": "<이름>"(또는 환경 변수 METAVERSE_CARTRIDGE)을 보고 이 파일을 불러옴
 # 소스 하나에 METAVERSE_CARTRIDGE(클래스)가 있어야 함
 # CONFIG는 카트리지 설정(게임 DB 같은 콘텐츠 설정). 빌드할 때마다 cartridges/<이름>/cartridge-config.jsonc로 복사함
-#   실행: METAVERSE_CARTRIDGE=<이름> metaverse_server
+#   실행: METAVERSE_CARTRIDGE=<이름> metaverse_server <엔진 설정>   (개발은 deploy/dev/start.sh)
 # 만든 뒤 target_link_libraries(), target_include_directories()로 더 붙여도 됨
 function(metaverse_add_cartridge target)
 	cmake_parse_arguments(PARSE_ARGV 1 ARG "" "NAME;CONFIG" "SOURCES")

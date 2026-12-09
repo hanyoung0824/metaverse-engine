@@ -1,10 +1,10 @@
 // 엔진 서버 실행 파일 metaverse_server의 main()
-// 사용법: metaverse_server [config]   (기본값: 실행 파일 옆의 server-config.jsonc)
+// 사용법: metaverse_server <config>   (예: deploy/dev/server-config.jsonc. 없으면 실행 파일 옆의 server-config.jsonc)
 //
 // 엔진 설정 파일의 최상위 항목 (모르는 키가 있으면 오타로 보고 시작하지 않음)
 //   "cartridge": 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 설정 파일 기준 경로
 //                환경 변수 METAVERSE_CARTRIDGE가 있으면 그 값이 우선
-//   "database": { "account": ... } 계정 DB 접속 문자열. 모든 게임이 같이 쓰는 계정 DB(개발용 metaverse_account_dev)
+//   "database": { "account": ... } 계정 DB 접속 문자열. 모든 게임이 같이 쓰는 계정 DB(metaverse_account)
 //               환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
 //               운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
 //   "network", "log": realtime-net이 읽음

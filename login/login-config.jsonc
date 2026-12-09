@@ -1,8 +1,0 @@
-// 개발용 로그인 서버 설정. 항목 설명은 src/main.ts 맨 위
-// 구글 로그인 client ID는 이 저장소 맨 위의 .env(GOOGLE_CLIENT_ID)에서 읽음. 스테이징 설정은 deploy/staging/login-config.jsonc
-{
-    "listen": { "address": "127.0.0.1", "port": 8080 },
-    "database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },
-    "cookie": { "secure": false },
-    "ticketLifetimeSeconds": 60
-}

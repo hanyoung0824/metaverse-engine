@@ -1,0 +1,6 @@
+// 개발용 게임 서버(엔진) 설정. start.sh가 이 파일로 build/linux-debug/metaverse_server를 띄움
+// 카트리지(METAVERSE_CARTRIDGE)와 계정 DB(ACCOUNT_DATABASE_URL)는 start.sh가 .env 값으로 환경 변수를 만들어 넘김
+// 스테이징과 같은 모양. 항목과 기본값은 README의 "설정 파일" 참고
+{
+	"network": { "transport": "websocket" }
+}

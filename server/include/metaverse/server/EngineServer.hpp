@@ -41,9 +41,9 @@ namespace metaverse
 
         ~EngineServer() override;
 
-        // 계정 DB(모든 게임이 같이 씀, 개발용 metaverse_account_dev). 로그인하려면 run() 전에 호출
+        // 계정 DB(모든 게임이 같이 씀, metaverse_account). 로그인하려면 run() 전에 호출
         // 접속을 확인하고 DB 스레드를 시작함. 실패하면 이유를 표준 오류로 출력하고 false
-        // 접속 문자열 예: postgresql://user:pass@host:5432/metaverse_account_dev
+        // 접속 문자열 예: postgresql://user:pass@host:5432/metaverse_account
         bool startAccountDatabase(std::string connectionString)
         {
             return m_database.start(std::move(connectionString));

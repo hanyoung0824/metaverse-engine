@@ -1,8 +1,9 @@
 // 엔진 웹 페이지. 접속, 로그인, 닉네임, 환영 인사를 맡고, 입장한 뒤의 게임 화면은 클라이언트 카트리지가 그림
-// 설정은 이 저장소 맨 위의 .env(저장소에 올리지 않음, .env.example 참고)나 환경 변수에서 읽음
-//   CARTRIDGE_CLIENT   클라이언트 카트리지 폴더(src/index.ts가 있는 곳). 상대 경로는 이 저장소 기준. 없으면 빈 카트리지
-//   GOOGLE_CLIENT_ID   구글 로그인 웹 클라이언트 ID. 없으면 구글 로그인을 숨김
-//   SERVER_URL         게임 서버 주소. 없으면 같은 주소의 /ws
+// 설정은 환경 변수나 deploy/dev/.env(저장소에 올리지 않음, .env.example 참고)에서 읽음. 스테이징은 docker/web.Dockerfile이 넘김
+//   CARTRIDGE_CLIENT_DIR  클라이언트 카트리지 폴더(src/index.ts가 있는 곳). 상대 경로는 deploy/dev 기준. 없으면 빈 카트리지
+//   GOOGLE_CLIENT_ID      구글 로그인 웹 클라이언트 ID. 없으면 구글 로그인을 숨김
+//   BIND, PORT            개발 서버를 열 주소와 포트. 없으면 127.0.0.1, 5173
+//   SERVER_URL            게임 서버 주소. 없으면 같은 주소의 /ws
 // 이 값들은 빌드한 JS에 그대로 들어가 누구나 볼 수 있음. 비밀 값을 넣지 않음
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,11 +12,12 @@ import { defineConfig, loadEnv } from 'vite';
 
 const engineRoot = fileURLToPath(new URL('..', import.meta.url));
 const engineClient = path.join(engineRoot, 'client');
+const devConfig = path.join(engineRoot, 'deploy/dev');
 
 export default defineConfig(({ mode }) => {
     // 접두사 없이 모든 값을 읽음(.env와 환경 변수). 페이지에는 아래 define으로 넘긴 값만 들어감
-    const env = loadEnv(mode, engineRoot, '');
-    const cartridgeClient = env.CARTRIDGE_CLIENT ? path.resolve(engineRoot, env.CARTRIDGE_CLIENT) : '';
+    const env = loadEnv(mode, devConfig, '');
+    const cartridgeClient = env.CARTRIDGE_CLIENT_DIR ? path.resolve(devConfig, env.CARTRIDGE_CLIENT_DIR) : '';
     const cartridgeEntry = cartridgeClient
         ? path.join(cartridgeClient, 'src/index.ts')
         : fileURLToPath(new URL('./src/default-cartridge.ts', import.meta.url));
@@ -35,7 +37,8 @@ export default defineConfig(({ mode }) => {
         },
         server: {
             // 구글 콘솔의 "승인된 JavaScript 원본"에 이 페이지 주소가 있어야 구글 로그인이 됨
-            port: 5173,
+            host: env.BIND || '127.0.0.1',
+            port: Number(env.PORT || 5173),
             strictPort: true,
             fs: { allow: ['.', engineClient, ...(cartridgeClient ? [cartridgeClient] : [])] },
             // VS Code 터널(https://<id>-5173.<region>.devtunnels.ms)로 열 때

@@ -16,7 +16,7 @@ COPY web web
 COPY --from=cartridge-client src /src/cartridge-client/src
 
 ARG GOOGLE_CLIENT_ID=
-ENV CARTRIDGE_CLIENT=/src/cartridge-client GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
+ENV CARTRIDGE_CLIENT_DIR=/src/cartridge-client GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID
 RUN cd web && npm run build
 
 FROM caddy:2.10.2-alpine

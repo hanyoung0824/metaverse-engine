@@ -6,7 +6,7 @@
 name: metaverse-staging
 
 x-account-database: &account-database
-  ACCOUNT_DATABASE_URL: postgresql://metaverse:${STAGING_DB_PASSWORD:?.env에 STAGING_DB_PASSWORD를 적어야 함}@postgres:5432/metaverse_account
+  ACCOUNT_DATABASE_URL: postgresql://metaverse:${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}@postgres:5432/metaverse_account
 
 services:
   # 스테이징 전용 계정 DB. 밖으로 포트를 열지 않음
@@ -16,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: metaverse
-      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: metaverse_account
     volumes:
       - postgres-data:/var/lib/postgresql/data
@@ -69,7 +69,7 @@ services:
     image: metaverse-staging/web
     restart: unless-stopped
     ports:
-      - "${STAGING_BIND:-127.0.0.1}:${STAGING_PORT:-8088}:80"
+      - "${BIND:-127.0.0.1}:${PORT:-8088}:80"
     depends_on:
       - login
       - server

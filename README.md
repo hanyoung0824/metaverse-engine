@@ -17,16 +17,14 @@ server/                 엔진 서버 (C++, 공유 라이브러리 metaverse::se
 ├── include/metaverse/server/  공개 헤더
 ├── src/                ServerMain.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 └── tests/
-├── server-config.jsonc  개발용 엔진 설정 (빌드하면 실행 파일 옆에 복사됨)
 login/                  로그인 서버 (TypeScript, Node, Fastify). 게스트, 구글 로그인, 계정 연동, 입장권
 client/                 엔진 클라이언트 라이브러리 (TypeScript, @metaverse/client)
 web/                    웹 페이지 (TypeScript, Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
 cmake/                  metaverse_add_cartridge()
 database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식, 로그인 토큰, 입장권)
-compose.yaml            개발용 PostgreSQL, pgAdmin
 docker/                 서버, 로그인 서버, 웹 이미지 (Dockerfile, Caddyfile)
-deploy/staging/         스테이징 배포 틀 (compose, 설정). 실제 값은 .env
-.env.example            개발용 .env 견본 (카트리지 위치, 구글 client ID 등)
+deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실제 값은 .env
+deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값은 .env
 ```
 
 현재 서버에 있는 것:
@@ -37,7 +35,7 @@ deploy/staging/         스테이징 배포 틀 (compose, 설정). 실제 값은
 
 ## 로그인
 
-로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(개발용은 `metaverse_account_dev`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
+로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(`metaverse_account`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
 
 - 로그인 서버 `login/` (Node, HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
 - 게임 서버 `metaverse_server` (WebSocket): 입장권만 확인하고 닉네임, 입장을 처리함. 쿠키나 구글은 모름
@@ -114,7 +112,7 @@ METAVERSE_TEST_SERVER_URL=ws://127.0.0.1:12345 METAVERSE_TEST_LOGIN_URL=http://1
 ## 웹 페이지
 
 `web/`은 브라우저로 여는 게임 페이지입니다. 접속, 로그인(게스트, 구글, 저장된 로그인, 계정 연동), 닉네임, "~님 환영합니다"까지 엔진이 맡고,
-입장한 뒤의 게임 화면은 클라이언트 카트리지가 `#game` 자리에 그립니다. 어떤 카트리지를 붙일지는 이 저장소 맨 위 `.env`의 `CARTRIDGE_CLIENT`가 정합니다.
+입장한 뒤의 게임 화면은 클라이언트 카트리지가 `#game` 자리에 그립니다. 어떤 카트리지를 붙일지는 `.env`의 `CARTRIDGE_CLIENT_DIR`가 정합니다.
 없으면 빈 카트리지(`web/src/default-cartridge.ts`)로 접속과 로그인만 확인할 수 있습니다.
 
 ```ts
@@ -131,12 +129,7 @@ const cartridge: ClientCartridge = {
 export default cartridge;
 ```
 
-```
-cp .env.example .env       # 처음 한 번. CARTRIDGE_CLIENT, GOOGLE_CLIENT_ID를 채움
-cd web
-npm install
-npm run dev                # http://localhost:5173. /auth는 로그인 서버, /ws는 게임 서버로 넘김
-```
+개발 중에는 `deploy/dev/start.sh`가 Vite 개발 서버로 띄우고(`/auth`는 로그인 서버, `/ws`는 게임 서버로 넘김), 스테이징에서는 빌드한 파일을 Caddy가 내보냅니다.
 
 `.env`의 값 중 웹 페이지에 들어가는 것(`GOOGLE_CLIENT_ID`, `SERVER_URL`)은 빌드한 JS에 그대로 실려 누구나 볼 수 있습니다. 비밀 값은 넣지 않습니다.
 구글 로그인은 페이지 주소가 구글 콘솔의 "승인된 JavaScript 원본"에 있어야 동작합니다.
@@ -195,10 +188,10 @@ metaverse_add_cartridge(detective_cartridge NAME detective SOURCES DetectiveCart
 서버는 엔진 설정의 `"cartridge"`나 환경 변수 `METAVERSE_CARTRIDGE`를 보고 카트리지를 고릅니다. 실행 파일을 다시 빌드하지 않고 다른 카트리지를 띄울 수 있습니다.
 
 ```
-cd build/linux-debug
-./metaverse_server                                   # 엔진 설정(server-config.jsonc)의 카트리지
-METAVERSE_CARTRIDGE=detective ./metaverse_server     # 다른 카트리지
+METAVERSE_CARTRIDGE=detective build/linux-debug/metaverse_server deploy/dev/server-config.jsonc
 ```
+
+보통은 `deploy/dev/start.sh`가 `.env`의 `CARTRIDGE`로 이렇게 띄웁니다.
 
 설정 파일 항목은 아래 "설정 파일"을 봅니다.
 
@@ -223,21 +216,21 @@ m_engine->getAccountDatabase().execute(
 
 ## 설정 파일
 
-설정은 엔진 설정과 카트리지 설정 둘로 나뉩니다.
+서버 설정은 엔진 설정과 카트리지 설정 둘로 나뉩니다.
 
-- 엔진 설정 `server-config.jsonc`: 네트워크, 로그, 계정 DB, 어떤 카트리지를 띄울지. 엔진이 가짐. 개발용은 `server/server-config.jsonc`(빌드하면 실행 파일 옆), 스테이징용은 `deploy/staging/server-config.jsonc`
+- 엔진 설정 `server-config.jsonc`: 네트워크, 로그. 엔진이 환경(dev, 스테이징)마다 하나씩 가짐
 - 카트리지 설정 `cartridge-config.jsonc`: 게임 DB 같은 콘텐츠 설정. 카트리지 폴더에 두고, 빌드하면 `cartridges/<이름>/`로 복사됨
 
 엔진 설정은 모든 항목에 기본값이 있어 바꿀 값만 적으면 되고, 모르는 키가 있으면 오타로 보고 시작하지 않습니다.
+카트리지와 계정 DB는 보통 파일에 적지 않고 환경 변수로 넘깁니다(아래 "실행 환경").
 
 ```jsonc
 {
-	// 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 파일 기준 경로 (예: "../my/foo.so")
+	// 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 파일 기준 경로
 	// 환경 변수 METAVERSE_CARTRIDGE가 있으면 그 값이 우선. 둘 다 없으면 시작하지 않음
 	"cartridge": "hello",
-	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가)
-	// 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선 (운영 서버 비밀번호는 환경 변수로)
-	"database": { "account": "postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev" },
+	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가). 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
+	"database": { "account": "postgresql://<사용자>:<비밀번호>@127.0.0.1:5432/metaverse_account" },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
 	"network": { "transport": "websocket" },
 	// 빼면 콘솔에 info부터. "network"는 realtime-net, "app"은 엔진과 카트리지 로그
@@ -246,15 +239,74 @@ m_engine->getAccountDatabase().execute(
 ```
 
 `"network"`, `"log"`의 전체 항목과 기본값은 [realtime-net README](https://github.com/hanyoung0824/realtime-net#설정-파일)에 있습니다.
+로그인 서버 설정 항목은 `login/src/main.ts` 맨 위에 있습니다.
 
-| 파일 | 쓰는 곳 |
+## 실행 환경 (dev, 스테이징)
+
+dev와 스테이징은 같은 모양의 폴더를 씁니다. 저장소에는 틀만 두고, 실제 값은 각 폴더의 `.env`(저장소에 올리지 않음)에만 둡니다.
+
+```
+deploy/dev/       compose.yaml (DB, pgAdmin)    server-config.jsonc  login-config.jsonc  .env.example  start.sh
+deploy/staging/   compose.yaml (전부)            server-config.jsonc  login-config.jsonc  .env.example
+```
+
+| | dev | 스테이징 |
+|---|---|---|
+| 실행 | `deploy/dev/start.sh`. DB만 도커, 서버와 웹은 이 PC에서 직접 | `deploy/staging`에서 `docker compose up -d --build`. 전부 도커 |
+| 게임 서버 | `cmake` 디버그 빌드 | 릴리스 이미지 (`docker/server.Dockerfile`) |
+| 로그인 서버 | Node로 소스 그대로 | 이미지 (`login/Dockerfile`) |
+| 웹 페이지 | Vite 개발 서버 | 빌드한 파일 + Caddy (`docker/web.Dockerfile`, `docker/Caddyfile`) |
+| 계정 DB | `metaverse_account` / `metaverse`, `127.0.0.1:5432` | `metaverse_account` / `metaverse`, 밖으로 안 열림 |
+| 로그인 서버 주소, 쿠키 | `127.0.0.1:8080`, Secure 끔 | 컨테이너 안 `0.0.0.0:8080`, Secure 켬 (HTTPS) |
+
+두 `.env`는 같은 이름을 씁니다. 경로는 그 `.env`가 있는 폴더 기준입니다.
+
+| 이름 | 뜻 |
 |---|---|
-| `server/server-config.jsonc` | 개발용 게임 서버 (websocket, 개발용 DB, 기본 카트리지 hello) |
-| `login/login-config.jsonc` | 개발용 로그인 서버 (포트 8080, 개발용 DB). 항목은 `login/src/main.ts` 맨 위 |
-| `.env` | 개발용 값 (웹 페이지에 붙일 카트리지, 구글 client ID, pgAdmin 주소). 저장소에 올리지 않음, `.env.example` 참고 |
-| `deploy/staging/*.jsonc`, `deploy/staging/.env` | 스테이징 (아래 "스테이징") |
-| `<카트리지>/server/cartridge-config.jsonc` | 카트리지 설정 |
-| `hello-cartridge/client/client-config.jsonc` | hello 콘솔 클라이언트 |
+| `CARTRIDGE_DIR` | 띄울 카트리지 폴더 (`CMakeLists.txt`가 있는 곳) |
+| `CARTRIDGE` | 서버가 불러올 카트리지 이름 |
+| `CARTRIDGE_CLIENT_DIR` | 웹 페이지에 붙일 클라이언트 카트리지 폴더 |
+| `GOOGLE_CLIENT_ID` | 구글 로그인 웹 클라이언트 ID (공개 값) |
+| `DB_PASSWORD` | 계정 DB 비밀번호 |
+| `BIND`, `PORT` | 웹 페이지를 열 주소와 포트 (dev 기본 127.0.0.1:5173, 스테이징 기본 127.0.0.1:8088) |
+| `PGADMIN_BIND`, `PGADMIN_PASSWORD` | dev만. pgAdmin을 열 주소와 로그인 비밀번호 |
+
+`start.sh`와 스테이징 compose는 이 값으로 환경 변수 `METAVERSE_CARTRIDGE`, `ACCOUNT_DATABASE_URL`, `GOOGLE_CLIENT_ID`를 만들어 서버에 넘깁니다. 그래서 설정 파일에는 비밀 값이 들어가지 않습니다.
+
+### dev
+
+```
+cp deploy/dev/.env.example deploy/dev/.env   # 처음 한 번. 값을 채움
+deploy/dev/start.sh                          # DB를 띄우고, 게임 서버를 빌드하고, 서버 셋을 띄움. Ctrl+C로 멈춤
+```
+
+웹 페이지는 http://127.0.0.1:5173 입니다. pgAdmin은 `cd deploy/dev && docker compose --profile tools up -d pgadmin`으로 필요할 때만 켭니다(로그인 `admin@example.com` / `PGADMIN_PASSWORD`).
+
+### 스테이징
+
+```
+인터넷 → 앞단 리버스 프록시(HTTPS, WebSocket 머리글) → web (Caddy: 웹 페이지, /auth → login, /ws → server) → postgres
+```
+
+```
+cd deploy/staging
+cp .env.example .env          # 처음 한 번. 값을 채움
+docker compose up -d --build  # 바뀐 것만 다시 빌드해 교체. DB는 볼륨에 남음
+docker compose logs -f server
+docker compose down           # 내리기. DB까지 지우려면 down -v
+```
+
+이미지에는 설정도 비밀번호도 들어가지 않습니다. 설정 파일은 실행할 때 컨테이너에 끼워 넣고, 값은 환경 변수로 넘깁니다.
+
+### DB 스키마
+
+두 DB 모두 처음 만들 때 `database/schema.sql`이 들어갑니다. 스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 두고, 각 폴더에서 적용합니다.
+
+```
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse -d metaverse_account < ../../database/migrations/<파일>.sql
+```
+
+로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 브라우저마다 받은 로그인 토큰의 해시, `login_tickets`는 아직 쓰지 않은 입장권의 해시입니다.
 
 ## 받기
 
@@ -264,68 +316,19 @@ realtime-net을 서브모듈로 포함하므로 `--recursive`로 클론합니다
 git clone --recursive https://github.com/hanyoung0824/metaverse-engine.git
 ```
 
-## 개발용 DB
+## 빌드와 테스트
 
-Docker로 PostgreSQL을 띄웁니다. 처음 만들 때 `database/schema.sql`이 들어갑니다.
-
-```
-docker compose up -d
-# postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev
-```
-
-스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 둡니다.
-
-```
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse_dev -d metaverse_account_dev < database/migrations/<파일>.sql
-```
-
-로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 브라우저마다 받은 로그인 토큰의 해시, `login_tickets`는 아직 쓰지 않은 입장권의 해시입니다.
-
-## 빌드
-
-CMake(3.27 이상), C++20 컴파일러, vcpkg를 씁니다.
+CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상을 씁니다. `start.sh`가 빌드까지 하지만, 따로 할 때는 이렇게 합니다.
 
 ```
 export VCPKG_ROOT=<vcpkg 설치 경로>
-cmake --preset linux-debug
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../hello-cartridge
 cmake --build --preset linux-debug
-METAVERSE_TEST_DATABASE_URL=postgresql://metaverse_dev:metaverse_dev@127.0.0.1:5432/metaverse_account_dev ctest --test-dir build/linux-debug
+METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:<DB_PASSWORD>@127.0.0.1:5432/metaverse_account ctest --test-dir build/linux-debug
+cd login && npm run check && METAVERSE_TEST_DATABASE_URL=... npm test
 ```
 
 `METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
-
-개발 중에 띄우는 것:
-
-```
-docker compose up -d                                   # 개발용 DB
-cd login && npm install && npm start                   # 로그인 서버, 127.0.0.1:8080 (Node 22.18 이상). .env의 GOOGLE_CLIENT_ID를 읽음
-cd build/linux-debug && METAVERSE_CARTRIDGE=<카트리지> ./metaverse_server   # 게임 서버, 12345
-cd web && npm install && npm run dev                   # 웹 페이지, 5173. .env의 CARTRIDGE_CLIENT를 붙임
-```
-
-로그인 서버 확인: `cd login && npm run check && METAVERSE_TEST_DATABASE_URL=... npm test`
-
-## 스테이징
-
-`deploy/staging/`은 게임 서버, 로그인 서버, 웹 페이지, 스테이징 전용 계정 DB를 도커로 한 번에 띄우는 틀입니다.
-어떤 카트리지를 올릴지, 비밀번호, 열 주소 같은 실제 값은 같은 폴더의 `.env`에만 두고 저장소에는 올리지 않습니다.
-
-```
-인터넷 → 앞단 리버스 프록시(HTTPS, WebSocket 머리글) → web (Caddy: 웹 페이지, /auth → login, /ws → server) → postgres
-```
-
-```
-cd deploy/staging
-cp .env.example .env          # 처음 한 번. 카트리지 폴더, DB 비밀번호, 열 주소를 채움
-docker compose up -d --build  # 바뀐 것만 다시 빌드해 교체. DB는 볼륨에 남음
-docker compose logs -f server
-docker compose down           # 내리기. DB까지 지우려면 down -v
-```
-
-- 이미지는 `docker/`에 있습니다. 게임 서버(`server.Dockerfile`, 카트리지를 함께 릴리스로 빌드), 로그인 서버(`login/Dockerfile`), 웹(`web.Dockerfile`, 클라이언트 카트리지를 붙여 빌드한 페이지 + Caddy)
-- 설정은 `deploy/staging/server-config.jsonc`, `login-config.jsonc`를 컨테이너에 끼워 넣고, 카트리지 이름, DB 접속 문자열, 구글 client ID는 compose가 `.env` 값으로 환경 변수를 만들어 넘깁니다. 이미지에는 설정도 비밀번호도 들어가지 않습니다
-- 로그인 쿠키에 Secure가 붙으므로 브라우저는 HTTPS로 접속해야 합니다
-- DB는 처음 만들 때만 `database/schema.sql`을 실행합니다. 이후 스키마가 바뀌면 `docker compose exec -T postgres psql -U metaverse -d metaverse_account < ../../database/migrations/<파일>.sql`로 적용합니다
 
 ## 기술
 

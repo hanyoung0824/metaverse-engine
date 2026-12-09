@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# 개발 환경을 한 번에 띄움: 계정 DB(도커), 게임 서버 빌드와 실행, 로그인 서버, 웹 페이지
+# 값은 이 폴더의 .env(.env.example 참고)에서 읽음. Ctrl+C로 서버들을 함께 멈춤(DB 컨테이너는 계속 떠 있음)
+#   deploy/dev/start.sh
+# 각 서버의 출력은 앞에 [server] [login] [web]을 붙여 이 터미널에 보여 줌
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+engine=$(cd "$here/../.." && pwd)
+
+if [[ ! -f "$here/.env" ]]; then
+    echo "deploy/dev/.env가 없어요. .env.example을 복사해 값을 채워 주세요." >&2
+    exit 1
+fi
+
+set -a
+# shellcheck disable=SC1091
+source "$here/.env"
+set +a
+
+: "${CARTRIDGE:?.env에 CARTRIDGE를 적어야 함}"
+: "${CARTRIDGE_DIR:?.env에 CARTRIDGE_DIR를 적어야 함}"
+: "${DB_PASSWORD:?.env에 DB_PASSWORD를 적어야 함}"
+
+# .env의 상대 경로는 이 폴더 기준
+cartridge_dir=$(cd "$here" && realpath "$CARTRIDGE_DIR")
+export CARTRIDGE_CLIENT_DIR=${CARTRIDGE_CLIENT_DIR:+$(cd "$here" && realpath "$CARTRIDGE_CLIENT_DIR")}
+export METAVERSE_CARTRIDGE=$CARTRIDGE
+export ACCOUNT_DATABASE_URL="postgresql://metaverse:${DB_PASSWORD}@127.0.0.1:5432/metaverse_account"
+export GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+
+# Node는 nvm으로 깔았으면 그걸 씀
+if ! command -v node >/dev/null && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
+    # shellcheck disable=SC1091
+    source "$HOME/.nvm/nvm.sh"
+fi
+
+echo "계정 DB를 띄우는 중…"
+docker compose -f "$here/compose.yaml" up -d --wait postgres
+
+echo "게임 서버를 빌드하는 중… (카트리지 $cartridge_dir)"
+cd "$engine"
+export VCPKG_ROOT=${VCPKG_ROOT:-$HOME/vcpkg}
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="$cartridge_dir" >/dev/null
+cmake --build --preset linux-debug
+
+for package in login web; do
+    if [[ ! -d "$engine/$package/node_modules" ]]; then
+        (cd "$engine/$package" && npm install)
+    fi
+done
+
+# 끝날 때 이 스크립트가 띄운 서버들(같은 프로세스 그룹)을 함께 멈춤
+cleanup() {
+    trap - EXIT INT TERM
+    kill 0 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+run() {
+    local name=$1
+    shift
+    ("$@" 2>&1 | sed -u "s/^/[$name] /") &
+}
+
+run server "$engine/build/linux-debug/metaverse_server" "$here/server-config.jsonc"
+run login node "$engine/login/src/main.ts" "$here/login-config.jsonc"
+run web bash -c "cd '$engine/web' && exec npx vite"
+
+echo "웹 페이지: http://${BIND:-127.0.0.1}:${PORT:-5173}  (Ctrl+C로 멈춤)"
+wait

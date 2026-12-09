@@ -5,7 +5,7 @@ declare const __GOOGLE_CLIENT_ID__: string;
 // 게임 서버 주소. 비어 있으면 같은 주소의 /ws
 declare const __SERVER_URL__: string;
 
-// 클라이언트 카트리지의 진입 모듈(.env의 CARTRIDGE_CLIENT). 없으면 src/default-cartridge.ts
+// 클라이언트 카트리지의 진입 모듈(CARTRIDGE_CLIENT_DIR/src/index.ts). 없으면 src/default-cartridge.ts
 declare module '@cartridge' {
     import type { ClientCartridge } from '@metaverse/client';
 
