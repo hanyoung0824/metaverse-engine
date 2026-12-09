@@ -5,6 +5,7 @@
 #include "metaverse/server/Database.hpp"
 #include "metaverse/server/User.hpp"
 #include "metaverse/server/UserManager.hpp"
+#include "metaverse/server/World.hpp"
 #include "realtimenet/server/Server.hpp"
 
 #include <nlohmann/json.hpp>
@@ -63,6 +64,22 @@ namespace metaverse
                         handler(user, packet);
                     }
                 });
+        }
+
+        // 3D 월드(위치 동기화)를 켬. Cartridge::onLoad()에서 한 번 부름. 부르지 않으면 월드 패킷을 받지 않음
+        // 켜면 입장한 사용자는 모두 월드에 들어가고, 재접속하면 월드를 다시 받고, 나가면 월드에서 빠짐
+        // 이미 켰거나 서버가 돌기 시작했으면 false
+        bool enableWorld(WorldSettings settings);
+
+        // 월드를 켜지 않았으면 nullptr. 네트워크 스레드에서만 씀
+        World *getWorld()
+        {
+            return m_world.get();
+        }
+
+        const World *getWorld() const
+        {
+            return m_world.get();
         }
 
         // 카트리지 설정(JSON 객체). 엔진은 내용을 보지 않고 그대로 넘김. 게임 DB 접속 같은 콘텐츠 설정을 둠
@@ -137,6 +154,10 @@ namespace metaverse
         // DB 작업과 핸들러가 카트리지를 쓰므로 다른 멤버보다 먼저 만들고 나중에 없앰
         const std::unique_ptr<Cartridge> m_cartridge;
         UserManager m_users;
+        // enableWorld()로 켬. User를 잡고 있으므로 m_users보다 먼저 없앰
+        std::unique_ptr<World> m_world;
+        // onStart()부터 true. 그 뒤로는 enableWorld()를 받지 않음
+        bool m_started = false;
         std::unordered_map<User::SessionId, Account> m_accounts;
         // 접속 중인 계정과 그 세션. 같은 계정으로 두 번 로그인하지 못하게 하고, 원하면 기존 세션을 끝낼 때 씀
         std::unordered_map<UserId, std::weak_ptr<realtimenet::Session>> m_onlineSessions;

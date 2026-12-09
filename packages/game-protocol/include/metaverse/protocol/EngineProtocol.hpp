@@ -15,12 +15,20 @@ namespace metaverse
         S2C_LoginResult,
         C2S_SetNickname,
         S2C_SetNicknameResult,
+
+        // 월드(위치 동기화). WorldPackets.hpp
+        C2S_Move,
+        S2C_MoveRejected,
+        S2C_WorldEntered,
+        S2C_WorldSnapshot,
+        S2C_PlayerJoined,
+        S2C_PlayerLeft,
     };
 
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 5;
+    constexpr std::uint8_t engineProtocolVersion = 6;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음

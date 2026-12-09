@@ -8,12 +8,14 @@ add_library(metaverse_engine SHARED
 	${INCLUDE_DIR}/EngineServer.hpp
 	${INCLUDE_DIR}/User.hpp
 	${INCLUDE_DIR}/UserManager.hpp
+	${INCLUDE_DIR}/World.hpp
 	${SOURCE_DIR}/Accounts.hpp
 	${SOURCE_DIR}/Accounts.cpp
 	${SOURCE_DIR}/Database.cpp
 	${SOURCE_DIR}/EngineServer.cpp
 	${SOURCE_DIR}/User.cpp
 	${SOURCE_DIR}/UserManager.cpp
+	${SOURCE_DIR}/World.cpp
 )
 add_library(metaverse::server ALIAS metaverse_engine)
 target_include_directories(metaverse_engine

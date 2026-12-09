@@ -1,6 +1,7 @@
 #include "metaverse/server/EngineServer.hpp"
 
 #include "Accounts.hpp"
+#include "metaverse/protocol/WorldPackets.hpp"
 #include "realtimenet/network/Connection.hpp"
 #include "realtimenet/utility/Log.hpp"
 
@@ -30,8 +31,38 @@ namespace metaverse
 
     EngineServer::~EngineServer() = default;
 
+    bool EngineServer::enableWorld(WorldSettings settings)
+    {
+        if (m_world || m_started)
+        {
+            realtimenet::logError("enableWorld() must be called once, in Cartridge::onLoad()");
+            return false;
+        }
+
+        if (settings.snapshotInterval.count() <= 0 || settings.maxSpeed <= 0 || settings.movesPerSecond <= 0 ||
+            settings.moveBurst < 1)
+        {
+            realtimenet::logError("enableWorld(): snapshotInterval, maxSpeed and the move rate must be positive");
+            return false;
+        }
+
+        m_world = std::make_unique<World>(std::move(settings));
+        // 엔진 패킷이라 registerUserHandler()(콘텐츠 패킷용)를 쓰지 않음. 입장한 사용자에게서만 받음
+        registerHandler<c2s::Move>(
+            [this](const std::shared_ptr<realtimenet::Session> &session, const c2s::Move &packet) {
+                if (std::shared_ptr<User> user = m_users.find(session->getId()))
+                {
+                    m_world->handleMove(*user, packet);
+                }
+            });
+        addTimer(m_world->getSettings().snapshotInterval, [this] { m_world->sendSnapshot(); });
+        return true;
+    }
+
     void EngineServer::onStart()
     {
+        m_started = true;
+
         realtimenet::logInfo("Cartridge loaded: ", m_cartridge->getName(), " (protocol ",
                              static_cast<int>(m_cartridge->getProtocolVersion()), ")");
 
@@ -53,6 +84,12 @@ namespace metaverse
         if (std::shared_ptr<User> user = m_users.find(session->getId()))
         {
             realtimenet::logInfo(user->getNickname(), " reconnected");
+
+            if (m_world)
+            {
+                m_world->resend(*user);
+            }
+
             m_cartridge->onUserReconnected(user);
         }
     }
@@ -84,6 +121,11 @@ namespace metaverse
         if (!user)
         {
             return;
+        }
+
+        if (m_world)
+        {
+            m_world->remove(*user);
         }
 
         m_users.remove(user->getSessionId());
@@ -292,6 +334,14 @@ namespace metaverse
 
         m_accounts[session->getId()].entered = true;
         realtimenet::logInfo("User ", userId, " entered as ", user->getNickname());
+
+        // 카트리지가 onUserEntered()에서 월드 자세를 볼 수 있게 먼저 넣음
+        if (m_world && !m_world->add(user))
+        {
+            session->close();
+            return;
+        }
+
         m_cartridge->onUserEntered(user);
     }
 } // namespace metaverse

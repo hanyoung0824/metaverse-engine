@@ -1,4 +1,7 @@
 #include "metaverse/protocol/EnginePackets.hpp"
+#include "metaverse/protocol/WorldPackets.hpp"
+
+#include <limits>
 
 #include <cstdlib>
 #include <iostream>
@@ -92,6 +95,51 @@ namespace
         CHECK(roundTrip(metaverse::s2c::SetNicknameResult(metaverse::SetNicknameResult::Ok, "홈즈")).nickname ==
               "홈즈");
     }
+
+    void worldRoundTrip()
+    {
+        using metaverse::Motion;
+        using metaverse::Pose;
+
+        const Pose pose{{1.5f, -0.25f, 300.0f}, 3.14159f, Motion::Walk};
+        CHECK(roundTrip(metaverse::c2s::Move(pose)).pose == pose);
+        CHECK(roundTrip(metaverse::s2c::MoveRejected(pose)).pose == pose);
+
+        const auto entered = roundTrip(metaverse::s2c::WorldEntered(7, pose));
+        CHECK(entered.entityId == 7 && entered.pose == pose);
+
+        const auto joined = roundTrip(metaverse::s2c::PlayerJoined(65535, 42, "왓슨", pose));
+        CHECK(joined.entityId == 65535 && joined.userId == 42 && joined.nickname == "왓슨" && joined.pose == pose);
+        CHECK(roundTrip(metaverse::s2c::PlayerLeft(9)).entityId == 9);
+
+        // 바이트 배치: x 1.5 = 0x3FC00000, little-endian
+        const auto buffer = metaverse::c2s::Move(pose).serialize();
+        CHECK(buffer && buffer->size() == 4 + metaverse::poseBytes);
+        CHECK(buffer && (*buffer)[4] == 0x00 && (*buffer)[6] == 0xC0 && (*buffer)[7] == 0x3F);
+
+        metaverse::s2c::WorldSnapshot snapshot;
+        snapshot.serverTime = 123456789;
+        snapshot.entries.resize(metaverse::s2c::WorldSnapshot::maxEntries, {3, pose});
+        const auto full = roundTrip(snapshot);
+        CHECK(full.serverTime == 123456789 && full.entries == snapshot.entries);
+        CHECK(snapshot.serialize() && snapshot.serialize()->size() <= realtimenet::maxPacketSize);
+        snapshot.entries.push_back({4, pose});
+        CHECK(!snapshot.validate());
+
+        // 조작된 값은 validate()에서 걸러짐
+        const float bad[] = {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                             metaverse::maxCoordinate * 2};
+
+        for (float value : bad)
+        {
+            CHECK(!metaverse::c2s::Move(Pose{{value, 0, 0}, 0, Motion::Idle}).validate());
+            CHECK(!metaverse::c2s::Move(Pose{{0, 0, value}, 0, Motion::Idle}).validate());
+        }
+
+        CHECK(!metaverse::c2s::Move(Pose{{0, 0, 0}, std::numeric_limits<float>::quiet_NaN(), Motion::Idle}).validate());
+        CHECK(!metaverse::c2s::Move(Pose{{0, 0, 0}, 0, static_cast<Motion>(3)}).validate());
+        CHECK(!metaverse::s2c::PlayerJoined(1, 1, std::string(metaverse::maxNicknameBytes + 1, 'x'), pose).validate());
+    }
 } // namespace
 
 int main()
@@ -99,6 +147,7 @@ int main()
     nicknameRules();
     protocolVersion();
     loginRoundTrip();
+    worldRoundTrip();
 
     if (failures == 0)
     {

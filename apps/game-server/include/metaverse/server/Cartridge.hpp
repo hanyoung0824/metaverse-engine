@@ -26,7 +26,8 @@ namespace metaverse
         // 콘텐츠 패킷 형식이나 의미를 바꾸면 올림. 클라이언트와 다르면 접속 직후 끊김
         virtual std::uint8_t getProtocolVersion() const = 0;
 
-        // 서버를 만든 직후, run() 전에 한 번 불림. 여기서 engine.registerUserHandler()로 패킷을 등록함
+        // 서버를 만든 직후, run() 전에 한 번 불림. 여기서 engine.registerUserHandler()로 패킷을 등록하고
+        // 3D 월드를 쓰면 engine.enableWorld()로 켬
         // engine은 카트리지보다 오래 살므로 참조를 저장해 두고 써도 됨
         virtual void onLoad(EngineServer &engine) = 0;
 
@@ -48,7 +49,7 @@ namespace metaverse
 
     // Cartridge 클래스나 이 헤더가 바뀌어 예전에 빌드한 카트리지와 맞지 않게 되면 올림
     // 엔진은 카트리지를 불러올 때 이 값이 다르면 거부함
-    constexpr int cartridgeApiVersion = 2;
+    constexpr int cartridgeApiVersion = 3;
 } // namespace metaverse
 
 #if defined(_WIN32)

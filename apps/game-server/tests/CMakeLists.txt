@@ -5,6 +5,13 @@ if(MSVC)
 endif()
 add_test(NAME metaverse_server_tests COMMAND metaverse_server_tests)
 
+add_executable(metaverse_world_tests WorldTests.cpp)
+target_link_libraries(metaverse_world_tests PRIVATE metaverse::server)
+if(MSVC)
+	target_compile_options(metaverse_world_tests PRIVATE /utf-8)
+endif()
+add_test(NAME metaverse_world_tests COMMAND metaverse_world_tests)
+
 # METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
 add_executable(metaverse_engine_server_tests EngineServerTests.cpp)
 target_include_directories(metaverse_engine_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)

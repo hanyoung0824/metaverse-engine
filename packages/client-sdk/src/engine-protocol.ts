@@ -14,13 +14,21 @@ export enum EnginePacketId {
     S2C_LoginResult = 2,
     C2S_SetNickname = 3,
     S2C_SetNicknameResult = 4,
+
+    // 월드(위치 동기화). world-protocol.ts
+    C2S_Move = 5,
+    S2C_MoveRejected = 6,
+    S2C_WorldEntered = 7,
+    S2C_WorldSnapshot = 8,
+    S2C_PlayerJoined = 9,
+    S2C_PlayerLeft = 10,
 }
 
 // 콘텐츠 패킷 id는 이 값부터 사용
 export const firstContentPacketId = 64;
 
 // 엔진 패킷 형식이나 의미를 바꾸면 서버와 함께 올림
-export const engineProtocolVersion = 5;
+export const engineProtocolVersion = 6;
 
 // 서버에 보내는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
 export function makeProtocolVersion(contentProtocolVersion: number): number {
