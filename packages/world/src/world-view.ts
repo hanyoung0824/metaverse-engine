@@ -107,7 +107,12 @@ export class WorldView {
         void this.sounds.load(this.options.sounds ?? {});
         this.followWorld();
 
+        const intervalMs = (fps: number) => (fps > 0 ? 1000 / fps : 0);
+        const focusedIntervalMs = intervalMs(this.options.maxFps ?? 120);
+        const backgroundIntervalMs = intervalMs(this.options.backgroundFps ?? 15);
         let last = performance.now();
+        // 다음에 그릴 시각. 모니터 주사율이 상한으로 나누어떨어지지 않아도(144Hz에 120) 평균이 상한에 맞게 쌓아 감
+        let nextFrame = 0;
         this.engine.runRenderLoop(() => {
             // 페이지가 게임 화면을 치웠으면(다른 곳에서 로그인해 끊김 등) 멈춤
             if (!this.canvas.isConnected) {
@@ -116,6 +121,16 @@ export class WorldView {
             }
 
             const now = performance.now();
+            // 초당 그리는 횟수 상한. 포커스를 잃은 창(다른 창을 보는 중)은 더 낮춤. 위치 패킷은 이와 관계없이 계속 받음
+            const frameIntervalMs = document.hasFocus() ? focusedIntervalMs : backgroundIntervalMs;
+            if (frameIntervalMs > 0) {
+                // 1ms는 프레임 시각이 조금씩 흔들려도 건너뛰지 않게 두는 여유
+                if (now < nextFrame - 1) {
+                    return;
+                }
+                // 오래 멈췄다 돌아오면 밀린 만큼 몰아 그리지 않게 지금부터 다시 셈
+                nextFrame = Math.max(nextFrame + frameIntervalMs, now);
+            }
             // 탭이 숨었다 돌아오면 한꺼번에 움직이지 않게 자름
             const delta = Math.min(0.1, (now - last) / 1000);
             last = now;

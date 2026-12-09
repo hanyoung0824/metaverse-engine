@@ -32,6 +32,10 @@ export interface WorldOptions {
     runSpeed?: number;
     // 저사양 기기용. 1보다 크면 그만큼 낮은 해상도로 그림
     hardwareScaling?: number;
+    // 초당 그리는 횟수 상한. 없으면 120, 0이면 모니터 주사율대로 그림
+    maxFps?: number;
+    // 포커스를 잃은 창에서 초당 그리는 횟수. 없으면 15, 0이면 줄이지 않음. 10보다 낮추면 애니메이션이 느려짐
+    backgroundFps?: number;
     // 개발 모드(좌상단 FPS 표시). 없으면 주소의 ?dev를 따름(debug/dev-mode.ts)
     dev?: boolean;
 }
