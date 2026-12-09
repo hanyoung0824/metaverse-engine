@@ -130,14 +130,15 @@ export class EngineClient {
     }
 
     // 로그인 API 서버(AuthClient.ticket())에서 받은 입장권으로 로그인. 입장권은 한 번만 쓸 수 있음
-    loginWithTicket(ticket: string): Promise<LoginResultPacket> {
+    // 같은 계정이 이미 접속해 있으면 AccountInUse. replaceExisting을 켜고 새 입장권으로 다시 부르면 기존 세션을 끝내고 들어감
+    loginWithTicket(ticket: string, options: { replaceExisting?: boolean } = {}): Promise<LoginResultPacket> {
         const size = encoder.encode(ticket).length;
 
         if (size === 0 || size > maxTicketBytes) {
             return Promise.resolve(failedLogin(LoginResult.InvalidTicket));
         }
 
-        return this.request(this.logins, () => this.connection.send(TicketLogin, { ticket }));
+        return this.request(this.logins, () => this.connection.send(TicketLogin, { ticket, replaceExisting: options.replaceExisting ?? false }));
     }
 
     // 규칙에 맞지 않으면 보내지 않고 InvalidNickname

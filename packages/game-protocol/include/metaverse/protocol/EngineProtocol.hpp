@@ -20,7 +20,7 @@ namespace metaverse
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 4;
+    constexpr std::uint8_t engineProtocolVersion = 5;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음
@@ -52,8 +52,8 @@ namespace metaverse
         return provider == AuthProvider::Google;
     }
 
-    // 입장권: 로그인 API 서버(metaverse-engine/login-api)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트, base64url)
-    // 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함. 잠깐(기본 1분)만 쓸 수 있음
+    // 입장권: 로그인 API 서버(metaverse-engine/login-api)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트,
+    // base64url) 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함. 잠깐(기본 1분)만 쓸 수 있음
     constexpr std::size_t maxTicketBytes = 64;
 
     enum class LoginResult : std::uint16_t

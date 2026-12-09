@@ -31,6 +31,7 @@ const linkStart = element('link-start');
 const linkOptions = element('link-options');
 const switchAccount = element('switch-account');
 const loginSection = element('login');
+const replaceSection = element('replace');
 const nicknameForm = element<HTMLFormElement>('nickname');
 const nicknameInput = element<HTMLInputElement>('nickname-input');
 const nicknameError = element('nickname-error');
@@ -41,10 +42,11 @@ const game = element('game');
 document.title = cartridge.title;
 element('title').textContent = cartridge.title;
 
-type Screen = 'connecting' | 'saved' | 'login' | 'nickname' | 'lobby';
+type Screen = 'connecting' | 'saved' | 'login' | 'replace' | 'nickname' | 'lobby';
 
 function show(screen: Screen): void {
     savedSection.hidden = screen !== 'saved';
+    replaceSection.hidden = screen !== 'replace';
     loginSection.hidden = screen !== 'login';
     nicknameForm.hidden = screen !== 'nickname';
     lobby.hidden = screen !== 'lobby';
@@ -90,20 +92,36 @@ client.onEntered = (user) => {
     Promise.resolve(cartridge.enter({ client, user, root: game })).catch(showError);
 };
 
+// 재접속했지만 세션이 끝났음. 놀던 중이면 새 입장권으로 다시 들어가고, 아니면 계정 화면으로 돌아감
 client.onLoggedOut = () => {
-    startLogin().catch(showError);
+    if (client.connection.isConnected) {
+        startLogin().catch(showError);
+    }
 };
 
 client.onConnected = () => {
-    // 세션이 이어지면 로그인 상태가 그대로이고, 없으면 처음처럼 로그인함
-    if (!client.connection.hasSession) {
-        startLogin().catch(showError);
-    } else {
-        status.textContent = '';
+    status.textContent = '';
+
+    // 세션이 있으면 재접속한 뒤 Resume으로 이어 감(이어지지 않으면 onLoggedOut).
+    // 세션 없이 다시 붙었으면(로그인 전에 끊겼던 연결) 놀던 중일 때만 다시 들어감
+    if (!client.connection.hasSession && playing) {
+        enter().catch(showError);
     }
 };
 
 client.onDisconnected = (info) => {
+    // 다른 곳에서 이 계정으로 들어오며 이 세션을 끝냄. 게임 화면을 치우고 계정 화면으로 돌아감
+    if (info.reason === DisconnectReason.Kicked) {
+        playing = false;
+        game.replaceChildren();
+        startLogin()
+            .then(() => {
+                status.textContent = '다른 곳에서 이 계정으로 들어와 연결이 끊겼어요.';
+            })
+            .catch(showError);
+        return;
+    }
+
     if (info.reason === DisconnectReason.VersionMismatch) {
         status.textContent = '클라이언트 버전이 서버와 달라요. 새로고침해 주세요.';
     } else {
@@ -120,11 +138,8 @@ function showError(error: unknown): void {
 }
 
 // 로그인해 둔 계정이 있으면 그 계정을 보여 주고, 없으면 로그인 방법을 고르게 함
+// 이 단계에서는 게임 서버에 접속하지 않음. 로그인 API 서버의 쿠키만 확인함
 async function startLogin(): Promise<void> {
-    if (!client.connection.isConnected) {
-        return;
-    }
-
     status.textContent = '';
     const account = await auth.me();
 
@@ -148,8 +163,30 @@ function showSaved(account: AuthAccount): void {
     show('saved');
 }
 
-// 로그인 API 서버에서 입장권을 받아 게임 서버에 들어감. 닉네임이 없으면 정하는 화면으로, 있으면 onEntered가 환영함
-async function enter(): Promise<void> {
+// 게임 서버에 아직 접속하지 않았으면 처음 접속함. 접속한 뒤 끊긴 연결은 Connection이 알아서 다시 붙음
+async function connectToServer(): Promise<void> {
+    if (client.connection.isConnected) {
+        return;
+    }
+
+    if (!client.connection.canConnect) {
+        throw new Error('게임 서버에 다시 접속하는 중이에요. 잠시 뒤 다시 해 주세요.');
+    }
+
+    status.textContent = '게임 서버에 접속하는 중…';
+
+    try {
+        await client.connect();
+    } catch {
+        throw new Error(`게임 서버(${serverUrl})에 접속하지 못했어요.`);
+    }
+
+    status.textContent = '';
+}
+
+// 로그인 API 서버에서 입장권을 받은 뒤 게임 서버에 접속해 들어감. 닉네임이 없으면 정하는 화면으로, 있으면 onEntered가 환영함
+// replaceExisting이면 같은 계정으로 이미 접속해 있는 세션을 끝내고 들어감
+async function enter(replaceExisting = false): Promise<void> {
     let ticket: string;
 
     try {
@@ -163,9 +200,21 @@ async function enter(): Promise<void> {
         throw error;
     }
 
-    const login = await client.loginWithTicket(ticket);
+    await connectToServer();
+    const login = await client.loginWithTicket(ticket, { replaceExisting });
 
+    // 들어가지 못했으면 연결을 바로 닫음. 서버의 로그인 제한 시간(loginTimeout)까지 붙잡고 있을 이유가 없음
+    // 닫으면 onDisconnected가 안내를 바꾸므로 닫은 뒤에 이유를 보여 줌. 다시 누르면 새로 접속함
     if (login.result !== LoginResult.Ok) {
+        client.close();
+
+        // 같은 계정이 이미 접속해 있으면 그 접속을 끊고 들어갈지 물음. 입장권은 이미 썼으므로 '예'를 누르면 새로 받음
+        if (login.result === LoginResult.AccountInUse && !replaceExisting) {
+            status.textContent = '';
+            show('replace');
+            return;
+        }
+
         status.textContent = loginMessages[login.result];
         return;
     }
@@ -195,6 +244,14 @@ switchAccount.addEventListener('click', () => {
     auth.logout()
         .then(() => show('login'))
         .catch(showError);
+});
+
+element('replace-yes').addEventListener('click', () => {
+    enter(true).catch(showError);
+});
+
+element('replace-no').addEventListener('click', () => {
+    startLogin().catch(showError);
 });
 
 element('guest-login').addEventListener('click', () => {
@@ -241,8 +298,7 @@ async function setUpGoogle(): Promise<void> {
 // 탭을 닫거나 새로고침할 때 Logout을 보냄. 보내지 않으면 서버가 재접속을 기다리는 동안(기본 30초) 같은 계정으로 다시 들어오지 못함
 window.addEventListener('pagehide', () => client.close());
 
+// 처음에는 로그인 API 서버로 로그인 상태만 확인함. 게임 서버 접속은 enter()에서 입장권을 받은 뒤에 함
 show('connecting');
 setUpGoogle().catch((error) => console.error('Google sign-in is unavailable', error));
-client.connect().catch(() => {
-    status.textContent = `서버(${serverUrl})에 접속하지 못했어요.`;
-});
+startLogin().catch(showError);

@@ -14,20 +14,34 @@
 // 로그인 흐름
 //   0. 로그인(게스트, 구글)과 계정 연동은 로그인 API 서버(HTTP)가 맡음. 클라이언트는 거기서 입장권을 받아 옴
 //   1. TicketLogin(입장권) → LoginResult (userId, 로그인 방식, 닉네임)
+//      같은 계정이 이미 접속해 있으면 AccountInUse. 사용자가 원하면 replaceExisting을 켜고 새 입장권으로 다시 보내
+//      기존 세션을 끝내고(그쪽에는 Kicked) 들어감
 //   2. 닉네임이 비어 있으면 SetNickname → SetNicknameResult
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
 namespace metaverse::c2s
 {
     // 로그인 API 서버에서 받은 입장권으로 로그인
+    // replaceExisting이 켜져 있으면 같은 계정의 기존 세션을 끝내고 들어감
     class TicketLogin : public realtimenet::Packet<EnginePacketId::C2S_TicketLogin>
     {
     public:
         TicketLogin() = default;
-        explicit TicketLogin(std::string ticket) : ticket(std::move(ticket)) {}
+        explicit TicketLogin(std::string ticket, bool replaceExisting = false)
+            : ticket(std::move(ticket)), replaceExisting(replaceExisting)
+        {
+        }
 
         bool read(realtimenet::PacketReader &reader) override
         {
-            return reader.readString(ticket);
+            std::uint16_t replace = 0;
+
+            if (!reader.readString(ticket) || !reader.readUInt16(replace) || replace > 1)
+            {
+                return false;
+            }
+
+            replaceExisting = replace == 1;
+            return true;
         }
 
         bool validate() const override
@@ -38,10 +52,12 @@ namespace metaverse::c2s
         void write(realtimenet::PacketWriter &writer) const override
         {
             writer.writeString(ticket);
+            writer.writeUInt16(replaceExisting ? 1 : 0);
         }
 
     public:
         std::string ticket;
+        bool replaceExisting = false;
     };
 
     // 로그인한 뒤 닉네임이 없을 때 한 번 정함

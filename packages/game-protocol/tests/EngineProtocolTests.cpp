@@ -71,6 +71,8 @@ namespace
     void loginRoundTrip()
     {
         CHECK(roundTrip(metaverse::c2s::TicketLogin("ticket")).ticket == "ticket");
+        CHECK(!roundTrip(metaverse::c2s::TicketLogin("ticket")).replaceExisting);
+        CHECK(roundTrip(metaverse::c2s::TicketLogin("ticket", true)).replaceExisting);
         CHECK(!metaverse::c2s::TicketLogin("").validate());
         CHECK(!metaverse::c2s::TicketLogin(std::string(metaverse::maxTicketBytes + 1, 'x')).validate());
         CHECK(!metaverse::c2s::SetNickname(std::string(metaverse::maxNicknameBytes + 1, 'x')).validate());

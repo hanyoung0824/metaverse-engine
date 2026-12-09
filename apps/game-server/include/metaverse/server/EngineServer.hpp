@@ -18,7 +18,7 @@
 
 namespace metaverse
 {
-    // 엔진 서버. 로그인 API 서버(metaverse-engine/login-api)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면
+    // 엔진 서버. 로그인 API 서버(apps/login-api)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면
     // User를 만들어 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가
     // 필요함 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두
     // 네트워크 스레드에서 호출
@@ -114,8 +114,9 @@ namespace metaverse
                                const c2s::TicketLogin &packet);
 
         // DB 작업이 끝난 뒤. result가 Ok가 아니면 실패를 알림
+        // replaceExisting이면 같은 계정의 기존 세션을 끝내고 들어감
         void finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
-                         LoggedInAccount account);
+                         LoggedInAccount account, bool replaceExisting = false);
 
         void handleSetNickname(const std::shared_ptr<realtimenet::Session> &session, const c2s::SetNickname &packet);
 
@@ -137,8 +138,8 @@ namespace metaverse
         const std::unique_ptr<Cartridge> m_cartridge;
         UserManager m_users;
         std::unordered_map<User::SessionId, Account> m_accounts;
-        // 접속 중인 계정. 같은 계정으로 두 번 로그인하지 못하게 함
-        std::unordered_set<UserId> m_onlineUserIds;
+        // 접속 중인 계정과 그 세션. 같은 계정으로 두 번 로그인하지 못하게 하고, 원하면 기존 세션을 끝낼 때 씀
+        std::unordered_map<UserId, std::weak_ptr<realtimenet::Session>> m_onlineSessions;
         // DB를 기다리는 로그인. 결과가 올 때까지 연결을 붙잡아 둠
         std::unordered_set<std::shared_ptr<realtimenet::Connection>> m_pendingLogins;
         Database m_database{[this](std::function<void()> task) { post(std::move(task)); }};

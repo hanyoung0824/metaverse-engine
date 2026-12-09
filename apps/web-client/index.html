@@ -9,7 +9,7 @@
     <body>
         <main>
             <h1 id="title"></h1>
-            <p id="status">서버에 접속하는 중…</p>
+            <p id="status">불러오는 중…</p>
 
             <!-- 전에 로그인한 적이 있으면 그 계정으로 계속함 -->
             <section id="saved" hidden>
@@ -30,6 +30,13 @@
             <section id="login" hidden>
                 <button id="guest-login" type="button">게스트로 시작</button>
                 <div id="google-login"></div>
+            </section>
+
+            <!-- 같은 계정이 다른 곳(다른 탭, 기기, 끊긴 지 얼마 안 된 접속)에 들어와 있을 때 -->
+            <section id="replace" hidden>
+                <p>이 계정은 다른 곳에서 접속 중이에요. 그 접속을 끊고 여기서 들어갈까요?</p>
+                <button id="replace-yes" type="button">예</button>
+                <button id="replace-no" type="button">아니오</button>
             </section>
 
             <form id="nickname" hidden>

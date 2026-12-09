@@ -87,11 +87,16 @@ export class Connection {
         this.dispatchers.set(type.id, (body) => handler(readBody(type, body)));
     }
 
-    // 처음 접속. 실패하면 reject하고 다시 시도하지 않음
+    // 새로 접속. 실패하면 reject하고 저절로 다시 시도하지는 않음
+    // 아직 접속한 적 없거나, 접속에 실패했거나, 다시 접속하지 않고 닫혔을 때(close(), LoginTimeout 등) 부를 수 있음
+    // 새 접속이라 이전 세션은 이어 가지 않음
     connect(): Promise<void> {
-        if (this.state !== 'idle') {
-            return Promise.reject(new Error('connect() can only be called once'));
+        if (!this.canConnect) {
+            return Promise.reject(new Error('already connected or reconnecting'));
         }
+
+        this.sessionToken = '';
+        this.reconnectAttempt = 0;
 
         return new Promise((resolve, reject) => {
             this.firstConnect = { resolve, reject };
@@ -121,6 +126,11 @@ export class Connection {
         this.firstConnect = null;
         this.dropSocket(1000);
         this.handleDisconnected();
+    }
+
+    // connect()를 부를 수 있음. 연결 중이거나 다시 접속하려고 기다리는 중이면 false
+    get canConnect(): boolean {
+        return this.state === 'idle' || this.state === 'closed';
     }
 
     get isConnected(): boolean {
@@ -196,7 +206,7 @@ export class Connection {
         }
 
         if (this.firstConnect) {
-            this.state = 'closed';
+            this.state = 'idle';
             this.firstConnect.reject(new Error(`${this.url}: ${message}`));
             this.firstConnect = null;
             return;

@@ -30,7 +30,11 @@ function roundTrip<T>(type: PacketType<T>, value: T): T {
 describe('packet format', () => {
     it('matches the server byte layout', () => {
         // size 10, id 1, 문자열 길이 4 + "abcd" (서버의 PacketWriter와 같은 little-endian)
-        expect(Array.from(serialize(TicketLogin, { ticket: 'abcd' }))).toEqual([10, 0, 1, 0, 4, 0, 97, 98, 99, 100]);
+        expect(Array.from(serialize(TicketLogin, { ticket: 'abcd', replaceExisting: false }))).toEqual([
+            12, 0, 1, 0, 4, 0, 97, 98, 99, 100, 0, 0,
+        ]);
+        expect(readBody(TicketLogin, new Uint8Array([1, 0, 97, 1, 0]))).toEqual({ ticket: 'a', replaceExisting: true });
+        expect(() => readBody(TicketLogin, new Uint8Array([1, 0, 97, 2, 0]))).toThrow(PacketError);
     });
 
     it('round-trips engine packets', () => {
@@ -62,6 +66,7 @@ describe('packet format', () => {
     it('rejects short, long and invalid bodies', () => {
         expect(() => readBody(TicketLogin, new Uint8Array([5, 0, 97]))).toThrow(PacketError);
         expect(() => readBody(TicketLogin, new Uint8Array([1, 0, 97, 0]))).toThrow(PacketError);
+        expect(() => readBody(TicketLogin, new Uint8Array([1, 0, 97, 0, 0, 0]))).toThrow(PacketError);
         // 서버가 모르는 결과 값
         expect(() => readBody(SetNicknameResultPacket, new Uint8Array([9, 0, 0, 0]))).toThrow(PacketError);
         // 잘린 UTF-8
@@ -69,7 +74,7 @@ describe('packet format', () => {
     });
 
     it('refuses packets larger than the maximum', () => {
-        expect(() => serialize(TicketLogin, { ticket: 'x'.repeat(maxPacketSize) })).toThrow(RangeError);
+        expect(() => serialize(TicketLogin, { ticket: 'x'.repeat(maxPacketSize), replaceExisting: false })).toThrow(RangeError);
     });
 
     it('refuses packet id 0, which is for control packets', () => {
@@ -77,8 +82,8 @@ describe('packet format', () => {
     });
 
     it('splits a byte stream into packets wherever the chunks break', () => {
-        const a = serialize(TicketLogin, { ticket: 'first' });
-        const b = serialize(TicketLogin, { ticket: '두 번째' });
+        const a = serialize(TicketLogin, { ticket: 'first', replaceExisting: false });
+        const b = serialize(TicketLogin, { ticket: '두 번째', replaceExisting: true });
         const stream = new Uint8Array([...a, ...b]);
 
         for (let cut = 0; cut <= stream.length; ++cut) {
@@ -102,7 +107,7 @@ describe('packet format', () => {
 
 describe('protocol version', () => {
     it('puts the engine version in the high byte', () => {
-        expect(makeProtocolVersion(1)).toBe(0x0401);
+        expect(makeProtocolVersion(1)).toBe(0x0501);
         expect(() => makeProtocolVersion(256)).toThrow(RangeError);
     });
 });

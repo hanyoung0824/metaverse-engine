@@ -167,6 +167,7 @@ namespace
 
     // 명령줄로 받은 단계를 차례로 실행하고 결과를 한 줄씩 출력함
     //   ticket=<입장권>  입장권으로 로그인         → login <결과> <userId> <방식> <닉네임 또는 ->
+    //   replace=<입장권> 같은 계정의 기존 세션을 끝내고 로그인 → login …
     //   nick=<닉네임>    닉네임 설정              → nick <결과>
     //   stay             끝까지 하고 서버가 끊을 때까지 남음
     class TestClient : public realtimenet::Client
@@ -226,9 +227,9 @@ namespace
             const std::string name = step.substr(0, equals);
             const std::string value = equals == std::string::npos ? "" : step.substr(equals + 1);
 
-            if (name == "ticket")
+            if (name == "ticket" || name == "replace")
             {
-                send(metaverse::c2s::TicketLogin(value));
+                send(metaverse::c2s::TicketLogin(value, name == "replace"));
             }
             else if (name == "nick")
             {
@@ -520,6 +521,19 @@ int main(int argc, char *argv[])
     const Login googleLogin = loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(googleId)}));
     CHECK(googleLogin.userId == std::to_string(googleId));
     CHECK(googleLogin.provider == code(metaverse::AuthProvider::Google));
+
+    // 같은 계정이 접속해 있어도 replaceExisting이면 기존 세션을 끝내고(그쪽은 Kicked) 들어감
+    const metaverse::UserId moriartyId = tickets.newGuest();
+    const std::string moriarty = "m" + suffix;
+    std::thread moriartyThread(
+        [&] { runClient(exe, clientConfig, {"ticket=" + tickets.issue(moriartyId), "nick=" + moriarty, "stay"}); });
+    CHECK(cartridge.waitFor("entered " + moriarty + " users=2"));
+    const Login replaced = loginOf(runClient(exe, clientConfig, {"replace=" + tickets.issue(moriartyId)}));
+    CHECK(replaced.result == code(metaverse::LoginResult::Ok));
+    CHECK(replaced.nickname == moriarty);
+    moriartyThread.join();
+    CHECK(cartridge.waitFor("left " + moriarty + " other users=1"));
+    CHECK(cartridge.waitFor("left " + moriarty + " loggedOut users=1"));
 
     server.stop();
     serverThread.join();

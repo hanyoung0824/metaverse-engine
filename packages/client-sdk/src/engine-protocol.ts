@@ -20,7 +20,7 @@ export enum EnginePacketId {
 export const firstContentPacketId = 64;
 
 // 엔진 패킷 형식이나 의미를 바꾸면 서버와 함께 올림
-export const engineProtocolVersion = 4;
+export const engineProtocolVersion = 5;
 
 // 서버에 보내는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
 export function makeProtocolVersion(contentProtocolVersion: number): number {
@@ -119,10 +119,27 @@ function checkLength(value: string, maxBytes: number, name: string): string {
 }
 
 // 로그인 API 서버에서 받은 입장권으로 로그인
-export const TicketLogin = definePacket<{ ticket: string }>('TicketLogin', EnginePacketId.C2S_TicketLogin, {
-    read: (reader) => ({ ticket: checkLength(reader.readString(), maxTicketBytes, 'ticket') }),
-    write: (writer, packet) => writer.writeString(packet.ticket),
-});
+// replaceExisting이 true면 같은 계정의 기존 세션을 끝내고 들어감(그쪽은 Kicked로 끊김)
+export const TicketLogin = definePacket<{ ticket: string; replaceExisting: boolean }>(
+    'TicketLogin',
+    EnginePacketId.C2S_TicketLogin,
+    {
+        read: (reader) => {
+            const ticket = checkLength(reader.readString(), maxTicketBytes, 'ticket');
+            const replace = reader.readUInt16();
+
+            if (replace > 1) {
+                throw new PacketError('invalid replaceExisting');
+            }
+
+            return { ticket, replaceExisting: replace === 1 };
+        },
+        write: (writer, packet) => {
+            writer.writeString(packet.ticket);
+            writer.writeUInt16(packet.replaceExisting ? 1 : 0);
+        },
+    },
+);
 
 // 로그인한 뒤 닉네임이 없을 때 한 번 정함
 export const SetNickname = definePacket<{ nickname: string }>('SetNickname', EnginePacketId.C2S_SetNickname, {

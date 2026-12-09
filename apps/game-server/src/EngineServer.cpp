@@ -76,7 +76,7 @@ namespace metaverse
             return;
         }
 
-        m_onlineUserIds.erase(account->second.userId);
+        m_onlineSessions.erase(account->second.userId);
         m_accounts.erase(account);
 
         std::shared_ptr<User> user = m_users.find(session->getId());
@@ -118,7 +118,8 @@ namespace metaverse
         }
 
         m_database.execute([ticket = packet.ticket](pqxx::work &work) { return accounts::redeemTicket(work, ticket); },
-                           [this, connection](std::optional<std::optional<accounts::Account>> account) {
+                           [this, connection, replaceExisting = packet.replaceExisting](
+                               std::optional<std::optional<accounts::Account>> account) {
                                if (!account)
                                {
                                    finishLogin(connection, LoginResult::Unavailable, {});
@@ -129,13 +130,14 @@ namespace metaverse
                                }
                                else
                                {
-                                   finishLogin(connection, LoginResult::Ok, loggedIn(std::move(**account)));
+                                   finishLogin(connection, LoginResult::Ok, loggedIn(std::move(**account)),
+                                               replaceExisting);
                                }
                            });
     }
 
     void EngineServer::finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
-                                   LoggedInAccount account)
+                                   LoggedInAccount account, bool replaceExisting)
     {
         const UserId userId = account.userId;
 
@@ -145,7 +147,27 @@ namespace metaverse
             return;
         }
 
-        if (result == LoginResult::Ok && m_onlineUserIds.contains(userId))
+        if (result == LoginResult::Ok && replaceExisting)
+        {
+            // 기존 세션을 끝냄. 그쪽 클라이언트는 Kicked를 받고, onSessionEnded가 바로 불려 m_onlineSessions에서 빠짐
+            const auto online = m_onlineSessions.find(userId);
+
+            if (online != m_onlineSessions.end())
+            {
+                if (const std::shared_ptr<realtimenet::Session> previous = online->second.lock())
+                {
+                    realtimenet::logInfo("user ", userId, " logged in again from ", connection->getAddress(),
+                                         ", closing the previous session");
+                    previous->close();
+                }
+                else
+                {
+                    m_onlineSessions.erase(online);
+                }
+            }
+        }
+
+        if (result == LoginResult::Ok && m_onlineSessions.contains(userId))
         {
             result = LoginResult::AccountInUse;
         }
@@ -164,7 +186,7 @@ namespace metaverse
         }
 
         m_accounts.emplace(session->getId(), Account{userId});
-        m_onlineUserIds.insert(userId);
+        m_onlineSessions.emplace(userId, session);
         realtimenet::logInfo(connection->getAddress(), " logged in as user ", userId);
         session->send(s2c::LoginResult(userId, account.provider, account.nickname));
 
