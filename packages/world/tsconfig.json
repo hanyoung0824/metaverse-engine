@@ -11,8 +11,7 @@
         "skipLibCheck": true,
         "isolatedModules": true,
         "verbatimModuleSyntax": true,
-        "types": [],
-        "paths": { "@metaverse/client": ["../client-sdk/src/index.ts"] }
+        "types": []
     },
     "include": ["src"]
 }
