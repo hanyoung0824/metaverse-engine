@@ -16,10 +16,11 @@ import '@babylonjs/loaders/glTF';
 import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
 
 import { Avatar } from './avatar.js';
-import { isDevMode } from './debug/dev-mode.js';
+import { isDevMode, setDevMode } from './debug/dev-mode.js';
 import { FpsOverlay } from './debug/fps-overlay.js';
 import { LocalPlayer } from './local-player.js';
 import type { WorldOptions } from './options.js';
+import { frameLimitFps, loadFrameLimit, SettingsMenu } from './settings-menu.js';
 import { SoundLayer } from './sound-layer.js';
 
 // 카메라가 보는 높이(m). 아바타 가슴께
@@ -40,7 +41,10 @@ export class WorldView {
     private readonly extras = new Set<Avatar>();
     private readonly sounds = new SoundLayer();
     private readonly resizeObserver: ResizeObserver;
-    private readonly fps: FpsOverlay | null;
+    private fps: FpsOverlay | null;
+    private readonly settingsMenu: SettingsMenu | null;
+    // 포커스가 있는 창의 초당 그리는 횟수 상한. 0이면 제한 없음. 설정 메뉴에서 바꿈
+    private maxFps: number;
     private disposed = false;
 
     constructor(private readonly options: WorldOptions) {
@@ -82,6 +86,35 @@ export class WorldView {
         this.resizeObserver.observe(this.canvas);
 
         this.fps = isDevMode(options.dev) ? new FpsOverlay(this.engine, options.root) : null;
+
+        // 사용자가 메뉴에서 고른 값이 있으면 카트리지 기본값보다 앞섬
+        const savedLimit = loadFrameLimit();
+        this.maxFps = savedLimit ? frameLimitFps(savedLimit) : (options.maxFps ?? 60);
+        this.settingsMenu =
+            options.settingsMenu === false
+                ? null
+                : new SettingsMenu(
+                      options.root,
+                      { frameLimit: this.maxFps > 0 ? '60' : 'unlimited', showFps: this.fps !== null },
+                      {
+                          onFrameLimitChange: (limit) => {
+                              this.maxFps = frameLimitFps(limit);
+                          },
+                          onShowFpsChange: (show) => this.showFps(show),
+                      },
+                  );
+    }
+
+    // 좌상단 FPS 표시를 켜고 끔. 이 브라우저에 저장해 다음 입장에도 씀
+    showFps(show: boolean): void {
+        setDevMode(show);
+
+        if (show && !this.fps) {
+            this.fps = new FpsOverlay(this.engine, this.options.root);
+        } else if (!show && this.fps) {
+            this.fps.dispose();
+            this.fps = null;
+        }
     }
 
     // 맵, 아바타 모델, 소리를 받은 뒤 월드 패킷을 따라 아바타를 만들고 그리기 시작함
@@ -108,7 +141,6 @@ export class WorldView {
         this.followWorld();
 
         const intervalMs = (fps: number) => (fps > 0 ? 1000 / fps : 0);
-        const focusedIntervalMs = intervalMs(this.options.maxFps ?? 120);
         const backgroundIntervalMs = intervalMs(this.options.backgroundFps ?? 15);
         let last = performance.now();
         // 다음에 그릴 시각. 모니터 주사율이 상한으로 나누어떨어지지 않아도(144Hz에 120) 평균이 상한에 맞게 쌓아 감
@@ -122,7 +154,7 @@ export class WorldView {
 
             const now = performance.now();
             // 초당 그리는 횟수 상한. 포커스를 잃은 창(다른 창을 보는 중)은 더 낮춤. 위치 패킷은 이와 관계없이 계속 받음
-            const frameIntervalMs = document.hasFocus() ? focusedIntervalMs : backgroundIntervalMs;
+            const frameIntervalMs = document.hasFocus() ? intervalMs(this.maxFps) : backgroundIntervalMs;
             if (frameIntervalMs > 0) {
                 // 1ms는 프레임 시각이 조금씩 흔들려도 건너뛰지 않게 두는 여유
                 if (now < nextFrame - 1) {
@@ -168,6 +200,7 @@ export class WorldView {
 
         this.resizeObserver.disconnect();
         this.fps?.dispose();
+        this.settingsMenu?.dispose();
         this.sounds.dispose();
         this.local?.dispose();
         this.engine.stopRenderLoop();
