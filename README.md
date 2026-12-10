@@ -353,6 +353,8 @@ docker compose down           # 내리기. DB까지 지우려면 down -v
 
 게임 서버 이미지는 엔진과 카트리지를 따로 된 단계로 빌드합니다(`docker/server.Dockerfile`). 엔진 이미지(`metaverse_server`, 엔진 라이브러리) 위에 카트리지 폴더(`cartridges/<이름>/`)만 얹는 구조라, 카트리지만 바뀌면 엔진은 도커 캐시를 그대로 쓰고 카트리지만 컴파일합니다. 카트리지를 바꿀 때는 `.env`의 카트리지 세 줄을 고치고 `docker compose up -d --build server web`으로 두 컨테이너만 갈아 끼웁니다. 로그인 API 서버와 DB는 그대로 떠 있습니다.
 
+로그인 API 서버 이미지(`docker/login-api.Dockerfile`)는 Go로 빌드한 실행 파일 하나를 distroless 이미지(구글 공개 키를 받을 CA 인증서 포함, nonroot 사용자)에 넣습니다. 로그인 API 서버만 바꿀 때는 `docker compose up -d --build login-api`로 그 컨테이너만 갈아 끼웁니다. 되돌릴 일이 생길 수 있으면 먼저 지금 이미지에 태그를 붙여 둡니다(`docker tag metaverse-staging/login-api metaverse-staging/login-api:rollback`). 되돌릴 때는 그 태그를 다시 `metaverse-staging/login-api`로 붙이고 `docker compose up -d --no-build login-api`를 합니다.
+
 ### DB 보기
 
 pgAdmin 같은 DB 프로그램으로 붙습니다. dev DB는 `127.0.0.1:5432`, 스테이징 DB는 `127.0.0.1:5433`에 열려 있고(이 PC 안), 다른 기기에서 보려면 VPN 같은 사설 망으로만 이 포트를 넘깁니다. 인터넷에는 열지 않습니다.
