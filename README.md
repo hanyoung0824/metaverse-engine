@@ -16,7 +16,7 @@ apps/                   실행되는 것
 │   ├── include/metaverse/server/  공개 헤더
 │   ├── src/            main.cpp, CartridgeLibrary.cpp는 실행 파일 쪽 (설정 읽기, 카트리지 불러오기)
 │   └── tests/
-├── login-api/          로그인 API 서버 (TypeScript, Node, Fastify). 게스트, 구글 로그인, 계정 연동, 입장권
+├── login-api/          로그인 API 서버 (Go, 모듈 하나). 게스트, 구글 로그인, 계정 연동, 입장권, 로그인 토큰 기한
 └── web-client/         브라우저 클라이언트 (TypeScript, Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
 packages/               가져다 쓰는 부품
 ├── game-protocol/      게임 서버 ↔ 클라이언트 패킷 정의 (C++ 헤더, 타깃 metaverse::protocol)
@@ -41,7 +41,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 
 로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(`metaverse_account`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
 
-- 로그인 API 서버 `apps/login-api/` (Node, HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
+- 로그인 API 서버 `apps/login-api/` (Go, HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
 - 게임 서버 `metaverse_server` (WebSocket): 입장권만 확인하고 닉네임, 입장을 처리함. 쿠키나 구글은 모름
 
 ```
@@ -50,7 +50,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 브라우저 ──TicketLogin(입장권)─────────────▶ 게임 서버     LoginResult(userId, 방식, 닉네임)
 ```
 
-로그인 API (`apps/login-api/src/app.ts`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
+로그인 API (`apps/login-api/internal/api/api.go`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
 
 | 요청 | 하는 일 | 응답 |
 |---|---|---|
@@ -80,6 +80,7 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 | | 주기마다 `WorldSnapshot(서버 시각, [엔티티 id, 자세]…)`, 나가면 `PlayerLeft(엔티티 id)` |
 
 - 로그인 토큰: 쿠키 `metaverse_login`에 `HttpOnly; SameSite=Strict; Path=/auth`로 둡니다. 페이지의 JS는 읽지 못합니다. 브라우저마다 하나씩 생기고, DB(`login_tokens`)에는 SHA-256만 둡니다. HTTPS로 서비스하면 설정의 `cookie.secure`를 켭니다
+- 로그인 토큰 기한: 마지막으로 쓴 뒤 30일(`loginTokenIdleSeconds`)이 지나거나 만든 뒤 1년(`loginTokenLifetimeSeconds`)이 지나면 서버가 받지 않습니다(401 `NotLoggedIn`, 쿠키도 지움). 쓸 때마다(`/auth/me`, `/auth/ticket`, `/auth/link`) 마지막 사용 시각이 갱신되므로, 자주 들어오는 사람은 1년까지 다시 로그인하지 않습니다. 쿠키 수명(`Max-Age`)은 `loginTokenLifetimeSeconds`입니다. 기한이 지난 토큰 행은 게스트를 만들 때와 소셜 로그인으로 토큰을 줄 때 같은 트랜잭션에서 DB에서 지웁니다
 - 입장권: 무작위 값이고 DB(`login_tickets`)에 해시만 둡니다. 게임 서버가 한 번 쓰면 지우고, 1분이 지나면 쓸 수 없습니다
 - 게스트: 로그인 토큰이 유일한 열쇠라 쿠키를 지우면 그 계정에는 다시 들어올 수 없습니다
 - 게스트 허용: 로그인 API 서버 설정 `"auth": { "guest": { "enabled": false } }`로 끕니다(없으면 켜짐). 끄면 새 게스트 계정을 만들지 않고, 이미 있는 게스트 계정에도 입장권을 주지 않습니다. 그 계정은 구글과 연동하면 다시 들어옵니다. 웹 페이지는 `/auth/options`를 보고 게스트 버튼을 숨깁니다. dev는 켜고 스테이징은 끕니다
@@ -291,7 +292,7 @@ m_engine->getAccountDatabase().execute(
 ```
 
 `"network"`, `"log"`의 전체 항목과 기본값은 [realtime-net README](https://github.com/hanyoung0824/realtime-net#설정-파일)에 있습니다.
-로그인 API 서버 설정 항목은 `apps/login-api/src/main.ts` 맨 위에 있습니다.
+로그인 API 서버 설정 항목은 `apps/login-api/main.go` 맨 위에 있습니다.
 
 ## 실행 환경 (dev, 스테이징)
 
@@ -306,7 +307,7 @@ deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.
 |---|---|---|
 | 실행 | `deploy/dev/start.sh`. DB만 도커, 서버와 웹은 이 PC에서 직접 | `deploy/staging`에서 `docker compose up -d --build`. 전부 도커 |
 | 게임 서버 | `cmake` 디버그 빌드 | 릴리스 이미지 (`docker/server.Dockerfile`) |
-| 로그인 API 서버 | Node로 소스 그대로 | 이미지 (`docker/login-api.Dockerfile`) |
+| 로그인 API 서버 | `go build`로 `build/login-api/login-api`를 만들어 실행 | 이미지 (`docker/login-api.Dockerfile`, Go 빌드 단계 + distroless 실행 단계) |
 | 웹 페이지 | Vite 개발 서버 | 빌드한 파일 + Caddy (`docker/web.Dockerfile`, `docker/Caddyfile`) |
 | 계정 DB | `metaverse_account` / `metaverse`, `127.0.0.1:5432` | `metaverse_account` / `metaverse`, `127.0.0.1:5433` (Tailscale로 넘겨 다른 기기에서 봄) |
 | 로그인 API 서버 주소, 쿠키 | `127.0.0.1:8080`, Secure 끔 | 컨테이너 안 `0.0.0.0:8080`, Secure 켬 (HTTPS) |
@@ -383,20 +384,24 @@ git clone --recursive https://github.com/hanyoung0824/metaverse-engine.git
 
 ## 빌드와 테스트
 
-CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상을 씁니다. `start.sh`가 빌드까지 하지만, 따로 할 때는 이렇게 합니다.
+CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상(웹 클라이언트), Go 1.27 이상(로그인 API 서버)을 씁니다. `start.sh`는 `go`가 PATH에 없으면 `~/.local/go/bin`, `/usr/local/go/bin`에서 찾습니다. `start.sh`가 빌드까지 하지만, 따로 할 때는 이렇게 합니다.
 
 ```
 export VCPKG_ROOT=<vcpkg 설치 경로>
 cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../my-game
 cmake --build --preset linux-debug
 METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:<ACCOUNT_DB_PASSWORD>@127.0.0.1:5432/metaverse_account ctest --test-dir build/linux-debug
-cd apps/login-api && npm run check && METAVERSE_TEST_DATABASE_URL=... npm test
+cd apps/login-api && go vet ./... && METAVERSE_TEST_DATABASE_URL=... go test ./...
+# 로그인 API 서버만 띄우기 (설정 파일을 빼면 deploy/dev/login-api-config.jsonc)
+cd apps/login-api && ACCOUNT_DATABASE_URL=... go run . ../../deploy/dev/login-api-config.jsonc
 ```
 
-`METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다.
+`METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다. 로그인 API 서버 테스트는 그 DB에 시험용 계정을 만들고, 실제 서버와 같은 기한(30일, 1년)으로 기한이 지난 로그인 토큰을 지웁니다. 개발 DB를 건드리기 싫으면 `database/schema.sql`을 넣은 빈 PostgreSQL을 따로 띄워 가리킵니다.
+
+로그인 API 서버(`apps/login-api/`)는 Go 모듈 하나입니다. `main.go`(설정, 실행), `internal/api`(HTTP 처리), `internal/accounts`(계정 DB 작업), `internal/google`(구글 ID 토큰 검증)은 로그인 전용이고, `internal/config`(JSONC 설정, 환경 변수)와 `internal/pgdb`(PostgreSQL 접속 풀, 트랜잭션)는 로그인에 묶이지 않아 나중에 다른 Go 서비스(예: WebTransport 게이트웨이)와 같이 쓸 곳으로 옮길 수 있게 나눠 두었습니다.
 
 ## 기술
 
-- 서버: C++, realtime-net (WebSocket). 로그인 API 서버는 TypeScript (Node, Fastify, pg, google-auth-library)
+- 서버: C++, realtime-net (WebSocket). 로그인 API 서버는 Go (net/http, pgx, 구글 ID 토큰은 표준 라이브러리로 직접 검증)
 - 클라이언트: TypeScript, Vite, 3D 라이브러리 (Babylon.js 또는 three.js, 미정)
 - 배포: Docker Compose, Caddy

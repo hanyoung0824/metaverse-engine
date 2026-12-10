@@ -10,7 +10,7 @@
 #include <string_view>
 
 // 게임 서버가 쓰는 계정 DB 작업. 모두 DB 스레드에서 트랜잭션 안에서 부름
-// 로그인(게스트, 구글), 로그인 토큰, 계정 연동, 입장권 발급은 로그인 API 서버(login-api/, TypeScript)가 맡음
+// 로그인(게스트, 구글), 로그인 토큰, 계정 연동, 입장권 발급은 로그인 API 서버(apps/login-api/, Go)가 맡음
 namespace metaverse::accounts
 {
     using Provider = AuthProvider;

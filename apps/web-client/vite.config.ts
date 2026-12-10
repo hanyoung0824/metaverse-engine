@@ -51,7 +51,7 @@ export default defineConfig(({ mode }) => {
             fs: { allow: ['.', engineClient, engineWorld, ...(cartridgeClient ? [cartridgeClient] : [])] },
             // VS Code 터널(https://<id>-5173.<region>.devtunnels.ms)로 열 때
             allowedHosts: ['.devtunnels.ms'],
-            // 게임 서버 WebSocket을 /ws로, 로그인 API 서버(login-api/) API를 /auth로 받아 넘김. 스테이징은 docker/Caddyfile이 같은 일을 함
+            // 게임 서버 WebSocket을 /ws로, 로그인 API 서버(apps/login-api/) API를 /auth로 받아 넘김. 스테이징은 docker/Caddyfile이 같은 일을 함
             // 로그인 쿠키는 이 페이지와 같은 주소의 /auth에만 붙으므로 로그인 API 서버도 같은 주소로 넘겨야 함
             proxy: {
                 '/ws': { target: 'ws://127.0.0.1:12345', ws: true },

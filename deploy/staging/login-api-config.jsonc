@@ -7,5 +7,8 @@
 	"cookie": { "secure": true },
 	// 실제 서비스처럼 구글 계정으로만 들어옴. 이미 만든 게스트 계정은 구글 계정과 연동해야 들어옴
 	"auth": { "guest": { "enabled": false } },
-	"ticketLifetimeSeconds": 60
+	"ticketLifetimeSeconds": 60,
+	// 로그인 토큰: 30일 쓰지 않거나 만든 지 1년이 지나면 받지 않음(기본값과 같음). 항목 설명은 apps/login-api/main.go 맨 위
+	"loginTokenIdleSeconds": 2592000,
+	"loginTokenLifetimeSeconds": 31536000
 }

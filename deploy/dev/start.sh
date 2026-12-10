@@ -36,6 +36,13 @@ if ! command -v node >/dev/null && [[ -s "$HOME/.nvm/nvm.sh" ]]; then
     source "$HOME/.nvm/nvm.sh"
 fi
 
+# Go는 PATH에 없으면 ~/.local/go, /usr/local/go에서 찾음
+if ! command -v go >/dev/null; then
+    for dir in "$HOME/.local/go/bin" /usr/local/go/bin; do
+        [[ -x "$dir/go" ]] && export PATH="$dir:$PATH" && break
+    done
+fi
+
 echo "계정 DB를 띄우는 중…"
 docker compose -f "$here/compose.yaml" up -d --wait postgres
 
@@ -45,7 +52,10 @@ export VCPKG_ROOT=${VCPKG_ROOT:-$HOME/vcpkg}
 cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="$cartridge_dir" >/dev/null
 cmake --build --preset linux-debug
 
-for package in apps/login-api apps/web-client packages/world; do
+echo "로그인 API 서버를 빌드하는 중…"
+(cd "$engine/apps/login-api" && go build -o "$engine/build/login-api/login-api" .)
+
+for package in apps/web-client packages/world; do
     if [[ ! -d "$engine/$package/node_modules" ]]; then
         (cd "$engine/$package" && npm install)
     fi
@@ -65,7 +75,7 @@ run() {
 }
 
 run server "$engine/build/linux-debug/metaverse_server" "$here/server-config.jsonc"
-run login-api node "$engine/apps/login-api/src/main.ts" "$here/login-api-config.jsonc"
+run login-api "$engine/build/login-api/login-api" "$here/login-api-config.jsonc"
 run web bash -c "cd '$engine/apps/web-client' && exec npx vite"
 
 echo "웹 페이지: http://${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-5173}  (Ctrl+C로 멈춤)"
