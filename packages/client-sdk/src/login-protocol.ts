@@ -1,4 +1,4 @@
-// 엔진 패킷. protocol/include/metaverse/protocol/EngineProtocol.hpp, EnginePackets.hpp와 같아야 함
+// 로그인과 닉네임 패킷, 그 결과 코드와 값 규칙. protocol/include/metaverse/protocol/LoginPackets.hpp와 같아야 함
 //
 // 로그인 흐름
 //   0. 로그인(게스트, 구글)과 계정 연동은 로그인 API 서버(HTTP, auth.ts의 AuthClient)가 맡음. 거기서 입장권을 받아 옴
@@ -7,37 +7,7 @@
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
 
 import { definePacket, PacketError } from './packet.js';
-
-// realtime-net의 firstAppPacketId(1)부터
-export enum EnginePacketId {
-    C2S_TicketLogin = 1,
-    S2C_LoginResult = 2,
-    C2S_SetNickname = 3,
-    S2C_SetNicknameResult = 4,
-
-    // 월드(위치 동기화). world-protocol.ts
-    C2S_Move = 5,
-    S2C_MoveRejected = 6,
-    S2C_WorldEntered = 7,
-    S2C_WorldSnapshot = 8,
-    S2C_PlayerJoined = 9,
-    S2C_PlayerLeft = 10,
-}
-
-// 콘텐츠 패킷 id는 이 값부터 사용
-export const firstContentPacketId = 64;
-
-// 엔진 패킷 형식이나 의미를 바꾸면 서버와 함께 올림
-export const engineProtocolVersion = 7;
-
-// 서버에 보내는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
-export function makeProtocolVersion(contentProtocolVersion: number): number {
-    if (!Number.isInteger(contentProtocolVersion) || contentProtocolVersion < 0 || contentProtocolVersion > 0xff) {
-        throw new RangeError('content protocol version must be 0 to 255');
-    }
-
-    return (engineProtocolVersion << 8) | contentProtocolVersion;
-}
+import { EnginePacketId } from './packet-ids.js';
 
 // 닉네임 글자 수(유니코드 코드 포인트 기준)
 export const minNicknameLength = 1;

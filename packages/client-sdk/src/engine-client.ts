@@ -13,14 +13,14 @@ import {
     isValidNickname,
     LoginResult,
     LoginResultPacket,
-    makeProtocolVersion,
     maxTicketBytes,
     SetNickname,
     SetNicknameResult,
     SetNicknameResultPacket,
     TicketLogin,
-} from './engine-protocol.js';
+} from './login-protocol.js';
 import type { PacketType } from './packet.js';
+import { makeProtocolVersion } from './packet-ids.js';
 import { WorldClient, type WorldClientOptions } from './world-client.js';
 
 export interface EngineClientOptions extends Omit<ConnectionOptions, 'protocolVersion'> {

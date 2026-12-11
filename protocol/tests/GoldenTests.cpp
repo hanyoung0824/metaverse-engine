@@ -2,7 +2,7 @@
 // 패킷마다 fields로 패킷을 만들어 bytes와 같은지, bytes를 읽어 다시 쓰면 같은 바이트가 나오는지 확인함
 // bytes가 없는 항목은 만든 바이트를 출력하고 실패함 (새 패킷을 넣을 때 값을 얻는 용도)
 
-#include "metaverse/protocol/EnginePackets.hpp"
+#include "metaverse/protocol/LoginPackets.hpp"
 #include "metaverse/protocol/WorldPackets.hpp"
 
 #include <nlohmann/json.hpp>

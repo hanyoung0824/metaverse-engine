@@ -1,6 +1,6 @@
 #pragma once
 
-#include "metaverse/protocol/EngineProtocol.hpp"
+#include "metaverse/protocol/LoginPackets.hpp"
 
 #include <array>
 #include <cstdint>

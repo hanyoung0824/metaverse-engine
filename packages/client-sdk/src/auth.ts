@@ -7,7 +7,7 @@
 //   await auth.loginAsGuest();                         // 또는 loginWithGoogle(idToken)
 //   await client.loginWithTicket(await auth.ticket('my-game')); // 그 서비스의 게임 서버에 들어감
 
-import { AuthProvider, isSocialProvider } from './engine-protocol.js';
+import { AuthProvider, isSocialProvider } from './login-protocol.js';
 
 // 공용 계정. 닉네임은 서비스마다 달라 게임 서버가 로그인할 때 알려 줌(LoginResult)
 export interface AuthAccount {

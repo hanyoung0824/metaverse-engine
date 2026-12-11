@@ -8,7 +8,8 @@
 //
 // 좌표는 미터, Y가 위. 방향(yaw)은 Y축 둘레 라디안
 
-import { EnginePacketId, maxNicknameBytes } from './engine-protocol.js';
+import { maxNicknameBytes } from './login-protocol.js';
+import { EnginePacketId } from './packet-ids.js';
 import { definePacket, maxPacketSize, PacketError, type PacketReader, type PacketWriter } from './packet.js';
 
 // 공간 안에서 사용자를 가리키는 값(uint16)

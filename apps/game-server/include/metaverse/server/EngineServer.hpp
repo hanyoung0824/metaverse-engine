@@ -1,6 +1,6 @@
 #pragma once
 
-#include "metaverse/protocol/EnginePackets.hpp"
+#include "metaverse/protocol/LoginPackets.hpp"
 #include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/Database.hpp"
 #include "metaverse/server/User.hpp"

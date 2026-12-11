@@ -3,7 +3,7 @@
 // METAVERSE_TEST_SERVICE_DATABASE_URL이 없으면 건너뜀
 
 #include "Ticket.hpp"
-#include "metaverse/protocol/EnginePackets.hpp"
+#include "metaverse/protocol/LoginPackets.hpp"
 #include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/EngineServer.hpp"
 #include "realtimenet/client/Client.hpp"

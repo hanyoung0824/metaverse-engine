@@ -1,6 +1,6 @@
 #pragma once
 
-#include "metaverse/protocol/EngineProtocol.hpp"
+#include "metaverse/protocol/LoginPackets.hpp"
 #include "realtimenet/packet/Packet.hpp"
 #include "realtimenet/packet/PacketReader.hpp"
 #include "realtimenet/packet/PacketWriter.hpp"

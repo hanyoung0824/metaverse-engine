@@ -1,4 +1,4 @@
-add_executable(metaverse_protocol_tests EngineProtocolTests.cpp)
+add_executable(metaverse_protocol_tests PacketTests.cpp)
 target_link_libraries(metaverse_protocol_tests PRIVATE metaverse::protocol)
 if(MSVC)
 	target_compile_options(metaverse_protocol_tests PRIVATE /utf-8)
