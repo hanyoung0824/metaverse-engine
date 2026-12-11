@@ -1,4 +1,4 @@
--- 공용 계정 DB(metaverse_account). 로그인 API 서버(apps/login-api)만 씀. 계정을 공유하는 모든 서비스(게임)가 같이 씀
+-- 공용 계정 DB(metaverse_account). 로그인 API 서버(login)만 씀. 계정을 공유하는 모든 서비스(게임)가 같이 씀
 -- 게임 서버는 이 DB에 닿지 않음. 입장권은 서명해서 주고, 서비스별 정보(닉네임 등)는 각 서비스 DB(database/service.sql)에 둠
 -- 개발용, 스테이징 DB는 docker compose가 처음 만들 때 이 파일을 실행함
 -- 이미 있는 DB에 바꾼 내용을 넣을 때는 database/migrations의 파일을 씀

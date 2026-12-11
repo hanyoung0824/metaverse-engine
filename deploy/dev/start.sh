@@ -57,7 +57,7 @@ cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="$cartridge_dir" >/dev/null
 cmake --build --preset linux-debug
 
 echo "로그인 API 서버를 빌드하는 중…"
-(cd "$engine/apps/login-api" && go build -o "$engine/build/login-api/login-api" .)
+(cd "$engine/login" && go build -o "$engine/build/login-api/login-api" .)
 
 # 입장권 키가 .env에 없으면 실행할 때마다 새로 만듦. 서버들을 함께 다시 띄우므로 문제없음
 if [[ -z "${TICKET_SIGNING_KEY:-}" ]]; then
@@ -66,7 +66,7 @@ fi
 
 export TICKET_SIGNING_KEY TICKET_PUBLIC_KEYS=${TICKET_PUBLIC_KEY:?.env에 TICKET_SIGNING_KEY와 TICKET_PUBLIC_KEY를 함께 적어야 함}
 
-for package in apps/web-client packages/world; do
+for package in web/app web/world; do
     if [[ ! -d "$engine/$package/node_modules" ]]; then
         (cd "$engine/$package" && npm install)
     fi
@@ -87,7 +87,7 @@ run() {
 
 run server "$engine/build/linux-debug/metaverse_server" "$here/server-config.jsonc"
 run login-api "$engine/build/login-api/login-api" "$here/login-api-config.jsonc"
-run web bash -c "cd '$engine/apps/web-client' && exec npx vite"
+run web bash -c "cd '$engine/web/app' && exec npx vite"
 
 echo "웹 페이지: http://${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-5173}  (Ctrl+C로 멈춤)"
 wait

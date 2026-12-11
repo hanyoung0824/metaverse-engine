@@ -46,7 +46,7 @@ namespace metaverse
         return provider == AuthProvider::Google;
     }
 
-    // 입장권: 로그인 API 서버(apps/login-api)가 로그인한 사용자에게 주는, 서비스 하나용 일회용 값(서명한 base64url,
+    // 입장권: 로그인 API 서버(login)가 로그인한 사용자에게 주는, 서비스 하나용 일회용 값(서명한 base64url,
     // 서비스 이름이 길면 200자 안팎). 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함
     // 잠깐(기본 1분)만 쓸 수 있음
     constexpr std::size_t maxTicketBytes = 256;

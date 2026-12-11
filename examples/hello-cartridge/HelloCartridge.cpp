@@ -19,7 +19,7 @@ namespace
         }
 
         // 콘텐츠 프로토콜 버전. 클라이언트 카트리지의 contentProtocolVersion과 같아야 접속됨
-        // 엔진 웹 페이지의 빈 카트리지(apps/web-client/src/default-cartridge.ts)가 1을 씀
+        // 엔진 웹 페이지의 빈 카트리지(web/app/src/default-cartridge.ts)가 1을 씀
         std::uint8_t getProtocolVersion() const override
         {
             return 1;
