@@ -4,7 +4,7 @@
 -- 이미 있는 DB에 바꾼 내용을 넣을 때는 database/migrations의 파일을 씀
 
 -- 로그인 방식. 새 소셜 로그인을 붙이면 여기와 database/migrations에 한 행 추가
--- 번호는 엔진 프로토콜(packages/game-protocol/include/metaverse/protocol/EngineProtocol.hpp의 AuthProvider)과 같아야 함
+-- 번호는 엔진 프로토콜(protocol/include/metaverse/protocol/EngineProtocol.hpp의 AuthProvider)과 같아야 함
 CREATE TABLE IF NOT EXISTS auth_providers (
     provider  SMALLINT PRIMARY KEY,
     name      TEXT NOT NULL UNIQUE

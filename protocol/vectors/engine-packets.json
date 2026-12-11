@@ -1,0 +1,153 @@
+{
+    "about": "엔진 패킷 골든 바이트. C++(protocol/tests/GoldenTests.cpp)과 TS(packages/client-sdk/tests/golden.test.ts)가 같은 값으로 패킷을 만들어 bytes와 같은지, bytes를 읽어 같은 값이 나오는지 확인함. 패킷 형식을 바꾸면 engineProtocolVersion을 올리고 여기도 고침. 64비트 정수는 문자열, bytes는 크기와 id를 포함한 패킷 전체(16진수)",
+    "engineProtocolVersion": 7,
+    "packets": [
+        {
+            "name": "TicketLogin",
+            "fields": {
+                "ticket": "AQEAAAAAB1vNFQ",
+                "replaceExisting": true
+            },
+            "bytes": "160001000e0041514541414141414231764e46510100"
+        },
+        {
+            "name": "LoginResult",
+            "fields": {
+                "result": 0,
+                "userId": "72623859790382856",
+                "provider": 1,
+                "nickname": "셜록 홈즈"
+            },
+            "bytes": "1f0002000000080706050403020101000d00ec859ceba19d20ed9988eca688"
+        },
+        {
+            "name": "LoginResult",
+            "fields": {
+                "result": 1,
+                "userId": "0",
+                "provider": 0,
+                "nickname": ""
+            },
+            "bytes": "120002000100000000000000000000000000"
+        },
+        {
+            "name": "SetNickname",
+            "fields": {
+                "nickname": "holmes"
+            },
+            "bytes": "0c0003000600686f6c6d6573"
+        },
+        {
+            "name": "SetNicknameResult",
+            "fields": {
+                "result": 2,
+                "nickname": "왓슨"
+            },
+            "bytes": "0e00040002000600ec9993ec8aa8"
+        },
+        {
+            "name": "Move",
+            "fields": {
+                "pose": {
+                    "position": {
+                        "x": 1.5,
+                        "y": -2,
+                        "z": 100.25
+                    },
+                    "yaw": 3.140625,
+                    "motion": 2
+                }
+            },
+            "bytes": "160005000000c03f000000c00080c842000049400200"
+        },
+        {
+            "name": "MoveRejected",
+            "fields": {
+                "pose": {
+                    "position": {
+                        "x": -24.75,
+                        "y": 0,
+                        "z": 0.5
+                    },
+                    "yaw": -1.5,
+                    "motion": 0
+                }
+            },
+            "bytes": "160006000000c6c1000000000000003f0000c0bf0000"
+        },
+        {
+            "name": "WorldEntered",
+            "fields": {
+                "entityId": 7,
+                "pose": {
+                    "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                    },
+                    "yaw": 0,
+                    "motion": 0
+                }
+            },
+            "bytes": "180007000700000000000000000000000000000000000000"
+        },
+        {
+            "name": "WorldSnapshot",
+            "fields": {
+                "serverTime": "1234567890123",
+                "entries": [
+                    {
+                        "entityId": 1,
+                        "pose": {
+                            "position": {
+                                "x": 1,
+                                "y": 2,
+                                "z": 3
+                            },
+                            "yaw": 0.25,
+                            "motion": 1
+                        }
+                    },
+                    {
+                        "entityId": 513,
+                        "pose": {
+                            "position": {
+                                "x": -8,
+                                "y": 0.125,
+                                "z": 64
+                            },
+                            "yaw": -3,
+                            "motion": 2
+                        }
+                    }
+                ]
+            },
+            "bytes": "36000800cb04fb711f010000020001000000803f00000040000040400000803e01000102000000c10000003e00008042000040c00200"
+        },
+        {
+            "name": "PlayerJoined",
+            "fields": {
+                "entityId": 2,
+                "userId": "18446744073709551615",
+                "nickname": "🔍탐정",
+                "pose": {
+                    "position": {
+                        "x": 10,
+                        "y": 0,
+                        "z": -10
+                    },
+                    "yaw": 1,
+                    "motion": 0
+                }
+            },
+            "bytes": "2c0009000200ffffffffffffffff0a00f09f948ded8390eca0950000204100000000000020c10000803f0000"
+        },
+        {
+            "name": "PlayerLeft",
+            "fields": {
+                "entityId": 513
+            },
+            "bytes": "06000a000102"
+        }
+    ]
+}

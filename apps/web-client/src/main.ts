@@ -14,7 +14,7 @@ import {
 import cartridge from '@cartridge';
 
 // 엔진 웹 페이지: 접속, 로그인(게스트, 구글, 계정 연동), 닉네임, 환영 인사. 입장한 뒤의 게임 화면은 카트리지(@cartridge)가 그림
-// 게임 서버는 같은 주소의 /ws로 접속함. 개발 서버(vite.config.ts)와 스테이징 웹 서버(deploy/staging/Caddyfile)가
+// 게임 서버는 같은 주소의 /ws로 접속함. 개발 서버(vite.config.ts)와 스테이징 웹 서버(docker/Caddyfile)가
 // /ws를 게임 서버로, /auth를 로그인 API 서버로 넘겨 줌
 const serverUrl = __SERVER_URL__ || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 const googleClientId = __GOOGLE_CLIENT_ID__;

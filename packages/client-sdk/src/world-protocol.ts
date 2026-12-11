@@ -1,4 +1,4 @@
-// 월드 패킷(위치 동기화). packages/game-protocol/include/metaverse/protocol/WorldPackets.hpp와 같아야 함
+// 월드 패킷(위치 동기화). protocol/include/metaverse/protocol/WorldPackets.hpp와 같아야 함
 //
 //   1. 입장하면 WorldEntered(내 엔티티 id, 시작 위치), 이미 있던 사람마다 PlayerJoined
 //   2. 클라이언트는 움직이는 동안 초당 10번쯤 Move(자세)

@@ -4,9 +4,9 @@ Claude Code로 구현해 나가는 웹 메타버스 엔진입니다. 브라우�
 네트워크는 [realtime-net](https://github.com/hanyoung0824/realtime-net) 위에서 동작합니다.
 
 연결과 세션, 재접속은 realtime-net이 맡고, 이 엔진은 그 위에서 사용자, 공간, 엔티티, 동기화를 맡습니다.
-특정 게임을 모르도록 유지합니다. 게임 서버, 로그인 API 서버, 웹 페이지, 계정 DB, 서버 설정과 배포는 엔진이 갖고,
+특정 게임을 모르도록 유지합니다. 게임 서버, 로그인 API 서버, 웹 페이지, 계정 DB, 도커 이미지와 개발 환경은 엔진이 갖고,
 게임 콘텐츠는 카트리지로 만들어 끼웁니다. 서버 카트리지(공유 라이브러리)는 실행할 때 불러오고, 클라이언트 카트리지(TS 모듈)는 웹 페이지를 빌드할 때 붙입니다.
-카트리지는 엔진과 나란히 둔 별도 저장소에 둡니다.
+게임(서비스)마다 저장소를 하나 두고, 그 저장소가 카트리지와 배포(스테이징, 라이브)를 갖고 이 엔진을 서브모듈로 고정해 씁니다("서비스 저장소").
 
 ## 구성
 
@@ -19,17 +19,19 @@ apps/                   실행되는 것
 ├── login-api/          로그인 API 서버 (Go, 모듈 하나). 게스트, 구글 로그인, 계정 연동, 입장권, 로그인 토큰 기한
 └── web-client/         브라우저 클라이언트 (TypeScript, Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
 packages/               가져다 쓰는 부품
-├── game-protocol/      게임 서버 ↔ 클라이언트 패킷 정의 (C++ 헤더, 타깃 metaverse::protocol)
-├── client-sdk/         클라이언트 부품 (TypeScript, @metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태. 화면 없음
+├── client-sdk/         클라이언트 부품 (TypeScript, @metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태, 엔진 패킷 TS 정의. 화면 없음
 └── world/              3D 월드 (TypeScript, Babylon.js, @metaverse/world). 맵, 아바타, 애니메이션, 이동, 카메라, 소리
+protocol/               엔진 패킷 (protocol/README.md)
+├── include/            C++ 정의 (헤더만, 타깃 metaverse::protocol)
+└── vectors/            골든 바이트. C++과 TS 테스트가 같은 파일로 확인
+examples/hello-cartridge/  가장 작은 서버 카트리지 (월드만 켬). 엔진만 받아 띄워 볼 때, 새 카트리지의 출발점
 external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재접속
 cmake/                  metaverse_add_cartridge()
 database/account.sql    공용 계정 DB 스키마 (계정, 로그인 방식, 로그인 토큰). 로그인 API 서버만 씀
 database/service.sql    서비스 DB 스키마 (플레이어 닉네임과 옵션, 쓴 입장권). 서비스마다 하나, 게임 서버만 씀
 database/docker/        도커 postgres가 처음 뜰 때 서비스 DB와 그 사용자를 만드는 스크립트
-docker/                 스테이징 이미지 만드는 법: 게임 서버, 로그인 API 서버, 웹 클라이언트 (Dockerfile, Caddyfile)
+docker/                 이미지 만드는 법: 게임 서버, 로그인 API 서버, 웹 클라이언트 (Dockerfile, Caddyfile). 서비스 저장소의 배포가 씀
 deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실제 값은 .env
-deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값은 .env
 ```
 
 현재 서버에 있는 것:
@@ -195,7 +197,7 @@ export default cartridge;
 ## 카트리지 만들기
 
 카트리지는 `metaverse::Cartridge`를 구현하고 `METAVERSE_CARTRIDGE(클래스)`로 진입점을 둔 공유 라이브러리입니다.
-예제 카트리지는 카트리지 규칙이 자리 잡은 뒤 다시 만들 예정입니다.
+가장 작은 예제는 `examples/hello-cartridge/`입니다(월드만 켬). dev 환경의 기본 카트리지이기도 합니다.
 
 ```cpp
 class DetectiveCartridge : public metaverse::Cartridge
@@ -220,19 +222,24 @@ private:
 METAVERSE_CARTRIDGE(DetectiveCartridge)
 ```
 
-카트리지는 엔진과 나란히 둔 별도 폴더(저장소)입니다. 엔진을 빌드할 때 그 폴더를 넘기면 함께 빌드됩니다.
+카트리지는 서비스 저장소에 둡니다. 서비스 저장소는 이 엔진을 `external/metaverse` 서브모듈로 특정 태그에 고정하고, 엔진을 빌드할 때 카트리지 폴더를 넘겨 함께 빌드합니다.
+엔진을 고쳐도 서비스는 서브모듈을 올리기 전까지 고정한 버전으로 빌드됩니다.
 
 ```
-~/projects/metaverse-engine/   이 저장소
-~/projects/my-game/            카트리지
-~/projects/other-game/         카트리지
+my-game/                     서비스 저장소 (비공개여도 됨)
+├── CMakeLists.txt           서버 카트리지 (아래 metaverse_add_cartridge)
+├── server/                  서버 카트리지 소스
+├── client/                  클라이언트 카트리지 (src/index.ts)
+├── assets/                  맵, 캐릭터, 소리
+├── deploy/staging/          스테이징 compose (엔진의 docker/, database/를 씀)
+└── external/metaverse/      이 저장소 (git submodule, 태그 고정)
 
-cd ~/projects/metaverse-engine
-cmake --preset linux-debug -DMETAVERSE_CARTRIDGE="../my-game;../other-game"
+cd my-game/external/metaverse
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../..
 cmake --build --preset linux-debug
 ```
 
-여러 카트리지는 `;`로 구분해 한 번에 빌드합니다. 카트리지 없이 빌드하면 엔진과 테스트만 나옵니다.
+여러 카트리지는 `;`로 구분해 한 번에 빌드합니다(`-DMETAVERSE_CARTRIDGE="../my-game;../other-game"`). 상대 경로는 엔진 폴더 기준입니다. 카트리지 없이 빌드하면 엔진과 테스트만 나옵니다.
 
 카트리지 폴더의 `CMakeLists.txt`는 엔진이 `add_subdirectory()`로 읽습니다. `project()`는 필요 없고, `metaverse_add_cartridge()`를 부르면 됩니다.
 
@@ -253,7 +260,7 @@ METAVERSE_CARTRIDGE=detective build/linux-debug/metaverse_server deploy/dev/serv
 
 설정 파일 항목은 아래 "설정 파일"을 봅니다.
 
-- 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
+- 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음. 서버 카트리지와 클라이언트 카트리지가 같은 서비스 저장소에 있으면 콘텐츠 패킷을 커밋 하나로 함께 고칠 수 있음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨
 - 닉네임 규칙(`isValidNickname`): 1~12글자, 제어 문자 없음, 앞뒤 공백 없음
 - 서비스 DB: 핸들러에서 `engine.getDatabase().execute(job, callback)`을 씀. 이 서비스만 쓰는 DB라 게임 데이터 테이블도 여기에 둠(엔진 테이블 `players`, `used_tickets`와 이름이 겹치지 않게). 공용 계정 DB에는 닿지 않음
@@ -304,16 +311,16 @@ m_engine->getDatabase().execute(
 
 ## 실행 환경 (dev, 스테이징)
 
-dev와 스테이징은 같은 모양의 폴더를 씁니다. 저장소에는 틀만 두고, 실제 값은 각 폴더의 `.env`(저장소에 올리지 않음)에만 둡니다.
+dev는 이 저장소의 `deploy/dev`에, 스테이징(과 라이브)은 서비스 저장소의 `deploy/`에 둡니다. 둘 다 같은 모양의 폴더이고, 저장소에는 틀만 두고 실제 값은 각 폴더의 `.env`(저장소에 올리지 않음)에만 둡니다.
 
 ```
-deploy/dev/       compose.yaml (DB)     server-config.jsonc  login-api-config.jsonc  .env.example  start.sh
-deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.jsonc  .env.example
+deploy/dev/                    compose.yaml (DB)     server-config.jsonc  login-api-config.jsonc  .env.example  start.sh
+<서비스 저장소>/deploy/staging/  compose.yaml (전부)   server-config.jsonc  login-api-config.jsonc  .env.example
 ```
 
 | | dev | 스테이징 |
 |---|---|---|
-| 실행 | `deploy/dev/start.sh`. DB만 도커, 서버와 웹은 이 PC에서 직접 | `deploy/staging`에서 `docker compose up -d --build`. 전부 도커 |
+| 실행 | `deploy/dev/start.sh`. DB만 도커, 서버와 웹은 이 PC에서 직접 | 서비스 저장소의 `deploy/staging`에서 `docker compose up -d --build`. 전부 도커 |
 | 게임 서버 | `cmake` 디버그 빌드 | 릴리스 이미지 (`docker/server.Dockerfile`) |
 | 로그인 API 서버 | `go build`로 `build/login-api/login-api`를 만들어 실행 | 이미지 (`docker/login-api.Dockerfile`, Go 빌드 단계 + distroless 실행 단계) |
 | 웹 페이지 | Vite 개발 서버 | 빌드한 파일 + Caddy (`docker/web.Dockerfile`, `docker/Caddyfile`) |
@@ -322,14 +329,14 @@ deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.
 | 서비스 DB / 사용자 | `metaverse_service` / `metaverse_service` (계정 DB에는 접속 못 함) | 같음 |
 | 로그인 API 서버 주소, 쿠키 | `127.0.0.1:8080`, Secure 끔 | 컨테이너 안 `0.0.0.0:8080`, Secure 켬 (HTTPS) |
 
-두 `.env`는 같은 이름을 씁니다. 경로는 그 `.env`가 있는 폴더 기준입니다.
+두 `.env`는 같은 이름을 씁니다. 경로는 그 `.env`가 있는 폴더 기준입니다. 카트리지 네 줄은 dev에만 있고, 스테이징은 서비스 저장소 안의 카트리지를 compose가 직접 가리킵니다.
 
 | 이름 | 뜻 |
 |---|---|
-| `CARTRIDGE_SOURCE_DIR` | 띄울 카트리지 폴더 (`CMakeLists.txt`가 있는 곳) |
-| `CARTRIDGE_NAME` | 서버가 불러올 카트리지 이름 |
-| `CARTRIDGE_CLIENT_SOURCE_DIR` | 웹 페이지에 붙일 클라이언트 카트리지 폴더 |
-| `CARTRIDGE_ASSETS_DIR` | 카트리지 리소스 폴더(맵, 캐릭터, 소리). 웹 페이지가 `/cartridge/assets/...`로 내보냄. 없으면 내보내지 않음 |
+| `CARTRIDGE_SOURCE_DIR` | (dev) 띄울 카트리지 폴더 (`CMakeLists.txt`가 있는 곳). 기본은 `examples/hello-cartridge` |
+| `CARTRIDGE_NAME` | (dev) 서버가 불러올 카트리지 이름 |
+| `CARTRIDGE_CLIENT_SOURCE_DIR` | (dev) 웹 페이지에 붙일 클라이언트 카트리지 폴더. 비우면 빈 카트리지 |
+| `CARTRIDGE_ASSETS_DIR` | (dev) 카트리지 리소스 폴더(맵, 캐릭터, 소리). 웹 페이지가 `/cartridge/assets/...`로 내보냄. 없으면 내보내지 않음 |
 | `GOOGLE_LOGIN_CLIENT_ID` | 구글 로그인 웹 클라이언트 ID (공개 값) |
 | `SERVICE_NAME` | 이 서비스의 이름 (소문자, 숫자, `-`). 로그인 API 서버, 게임 서버, 웹 페이지가 같이 씀 |
 | `ACCOUNT_DB_PASSWORD` | 계정 DB 비밀번호 |
@@ -355,16 +362,18 @@ deploy/dev/start.sh                          # DB를 띄우고, 게임 서버를
 ```
 
 ```
-cd deploy/staging
+cd <서비스 저장소>/deploy/staging
 cp .env.example .env          # 처음 한 번. 값을 채움
 docker compose up -d --build  # 바뀐 것만 다시 빌드해 교체. DB는 볼륨에 남음
 docker compose logs -f server
 docker compose down           # 내리기. DB까지 지우려면 down -v
 ```
 
+서비스 저장소의 compose는 엔진 서브모듈(`external/metaverse`)의 `docker/*.Dockerfile`로 이미지를 빌드하고, `database/`의 스키마와 스크립트를 postgres에 끼웁니다. 카트리지는 이름 붙은 빌드 컨텍스트로 넘깁니다(게임 서버 `cartridge`, 웹 `cartridge-client`, `cartridge-assets`). 각 Dockerfile 맨 위에 넘기는 법이 있습니다.
+
 이미지에는 설정도 비밀번호도 들어가지 않습니다. 설정 파일은 실행할 때 컨테이너에 끼워 넣고, 값은 환경 변수로 넘깁니다.
 
-게임 서버 이미지는 엔진과 카트리지를 따로 된 단계로 빌드합니다(`docker/server.Dockerfile`). 엔진 이미지(`metaverse_server`, 엔진 라이브러리) 위에 카트리지 폴더(`cartridges/<이름>/`)만 얹는 구조라, 카트리지만 바뀌면 엔진은 도커 캐시를 그대로 쓰고 카트리지만 컴파일합니다. 카트리지를 바꿀 때는 `.env`의 카트리지 세 줄을 고치고 `docker compose up -d --build server web`으로 두 컨테이너만 갈아 끼웁니다. 로그인 API 서버와 DB는 그대로 떠 있습니다.
+게임 서버 이미지는 엔진과 카트리지를 따로 된 단계로 빌드합니다(`docker/server.Dockerfile`). 엔진 이미지(`metaverse_server`, 엔진 라이브러리) 위에 카트리지 폴더(`cartridges/<이름>/`)만 얹는 구조라, 카트리지만 바뀌면 엔진은 도커 캐시를 그대로 쓰고 카트리지만 컴파일합니다. 카트리지만 바꿀 때는 `docker compose up -d --build server web`으로 두 컨테이너만 갈아 끼웁니다. 로그인 API 서버와 DB는 그대로 떠 있습니다.
 
 로그인 API 서버 이미지(`docker/login-api.Dockerfile`)는 Go로 빌드한 실행 파일 하나를 distroless 이미지(구글 공개 키를 받을 CA 인증서 포함, nonroot 사용자)에 넣습니다. 로그인 API 서버만 바꿀 때는 `docker compose up -d --build login-api`로 그 컨테이너만 갈아 끼웁니다. 되돌릴 일이 생길 수 있으면 먼저 지금 이미지에 태그를 붙여 둡니다(`docker tag metaverse-staging/login-api metaverse-staging/login-api:rollback`). 되돌릴 때는 그 태그를 다시 `metaverse-staging/login-api`로 붙이고 `docker compose up -d --no-build login-api`를 합니다.
 
@@ -415,7 +424,7 @@ CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상(웹 클라이�
 
 ```
 export VCPKG_ROOT=<vcpkg 설치 경로>
-cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../my-game
+cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=examples/hello-cartridge
 cmake --build --preset linux-debug
 METAVERSE_TEST_SERVICE_DATABASE_URL=postgresql://metaverse_service:<SERVICE_DB_PASSWORD>@127.0.0.1:5432/metaverse_service ctest --test-dir build/linux-debug
 cd apps/login-api && go vet ./... && METAVERSE_TEST_ACCOUNT_DATABASE_URL=postgresql://metaverse:<ACCOUNT_DB_PASSWORD>@127.0.0.1:5432/metaverse_account go test ./...
@@ -426,6 +435,8 @@ cd apps/login-api && eval "$(go run . keygen)" && TICKET_SIGNING_KEY=$TICKET_SIG
 DB URL이 없으면 DB 테스트는 건너뜁니다. 게임 서버 테스트는 서비스 DB에 시험용 플레이어를 만들고, 로그인 API 서버 테스트는 계정 DB에 시험용 계정을 만들고 실제 서버와 같은 기한(30일, 1년)으로 기한이 지난 로그인 토큰을 지웁니다. 개발 DB를 건드리기 싫으면 `database/service.sql`, `database/account.sql`을 넣은 빈 PostgreSQL을 따로 띄워 가리킵니다.
 
 입장권 형식이 C++과 Go에서 같은지는 두 쪽 테스트가 같은 골든 입장권으로 확인합니다(`apps/game-server/tests/TicketTests.cpp`, `apps/login-api/internal/ticket/ticket_test.go`). 형식을 바꾸면 둘 다 바꿉니다.
+
+엔진 패킷도 같은 방식입니다. C++(`protocol/tests/GoldenTests.cpp`, ctest)과 TS(`packages/client-sdk/tests/golden.test.ts`, `npm test`)가 `protocol/vectors/engine-packets.json`의 바이트와 맞춰 봅니다. 자세한 규칙은 `protocol/README.md`에 있습니다.
 
 로그인 API 서버(`apps/login-api/`)는 Go 모듈 하나입니다. `main.go`(설정, 실행), `internal/api`(HTTP 처리), `internal/accounts`(계정 DB 작업), `internal/ticket`(입장권 서명), `internal/google`(구글 ID 토큰 검증)은 로그인 전용이고, `internal/config`(JSONC 설정, 환경 변수)와 `internal/pgdb`(PostgreSQL 접속 풀, 트랜잭션)는 로그인에 묶이지 않아 나중에 다른 Go 서비스(예: WebTransport 게이트웨이)와 같이 쓸 곳으로 옮길 수 있게 나눠 두었습니다.
 

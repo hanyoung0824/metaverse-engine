@@ -29,7 +29,7 @@ WORKDIR /src/engine
 COPY CMakeLists.txt CMakePresets.json vcpkg.json ./
 COPY cmake cmake
 COPY external external
-COPY packages/game-protocol packages/game-protocol
+COPY protocol protocol
 COPY apps/game-server apps/game-server
 
 # 다시 빌드할 때 vcpkg 라이브러리를 새로 컴파일하지 않도록 바이너리 캐시를 남김

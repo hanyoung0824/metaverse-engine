@@ -1,4 +1,4 @@
-// 엔진 패킷. packages/game-protocol/include/metaverse/protocol/EngineProtocol.hpp, EnginePackets.hpp와 같아야 함
+// 엔진 패킷. protocol/include/metaverse/protocol/EngineProtocol.hpp, EnginePackets.hpp와 같아야 함
 //
 // 로그인 흐름
 //   0. 로그인(게스트, 구글)과 계정 연동은 로그인 API 서버(HTTP, auth.ts의 AuthClient)가 맡음. 거기서 입장권을 받아 옴
