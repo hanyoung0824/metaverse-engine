@@ -11,7 +11,12 @@
         "skipLibCheck": true,
         "isolatedModules": true,
         "verbatimModuleSyntax": true,
-        "types": ["node"]
+        "types": ["node"],
+        // 패킷 형식(realtime-net)과 엔진 패킷 정의(protocol/ts)는 소스를 직접 씀
+        "paths": {
+            "@metaverse/protocol": ["../../protocol/ts/src/index.ts"],
+            "@realtime-net/packet": ["../../external/realtime-net/ts/src/packet.ts"]
+        }
     },
-    "include": ["src", "tests"]
+    "include": ["src", "tests", "vitest.config.ts"]
 }

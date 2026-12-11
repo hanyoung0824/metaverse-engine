@@ -13,7 +13,7 @@ import {
     networkProtocolVersion,
     sessionTokenLength,
 } from './control.js';
-import { controlPacketId, PacketError, PacketReader, PacketSplitter, readBody, serialize, type PacketType } from './packet.js';
+import { controlPacketId, PacketError, PacketReader, PacketSplitter, readBody, serialize, type PacketType } from '@realtime-net/packet';
 
 export interface ConnectionOptions {
     // 예: ws://127.0.0.1:12345

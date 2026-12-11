@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
+import { maxPacketSize, PacketError, readBody, serialize, type PacketType } from '@realtime-net/packet';
 import {
     maxCoordinate,
-    maxPacketSize,
     maxSnapshotEntries,
     Motion,
     Move,
     MoveRejected,
-    PacketError,
     PlayerJoined,
     PlayerLeft,
-    readBody,
-    serialize,
     WorldEntered,
     WorldSnapshot,
-    type PacketType,
     type Pose,
 } from '../src/index.js';
 
@@ -74,6 +70,8 @@ describe('world packets', () => {
         expect(() => readBody(MoveRejected, nan)).toThrow(PacketError);
 
         // 개수가 최대보다 많은 스냅숏
-        expect(() => readBody(WorldSnapshot, new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff]))).toThrow(PacketError);
+        expect(() => readBody(WorldSnapshot, new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff]))).toThrow(
+            PacketError,
+        );
     });
 });

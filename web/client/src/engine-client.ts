@@ -13,14 +13,14 @@ import {
     isValidNickname,
     LoginResult,
     LoginResultPacket,
+    makeProtocolVersion,
     maxTicketBytes,
     SetNickname,
     SetNicknameResult,
     SetNicknameResultPacket,
     TicketLogin,
-} from './login-protocol.js';
-import type { PacketType } from './packet.js';
-import { makeProtocolVersion } from './packet-ids.js';
+} from '@metaverse/protocol';
+import type { PacketType } from '@realtime-net/packet';
 import { WorldClient, type WorldClientOptions } from './world-client.js';
 
 export interface EngineClientOptions extends Omit<ConnectionOptions, 'protocolVersion'> {
@@ -80,7 +80,10 @@ export class EngineClient {
     private readonly nicknames = new PendingQueue<SetNicknameResultPacket>();
 
     constructor(options: EngineClientOptions) {
-        this.connection = new Connection({ ...options, protocolVersion: makeProtocolVersion(options.contentProtocolVersion) });
+        this.connection = new Connection({
+            ...options,
+            protocolVersion: makeProtocolVersion(options.contentProtocolVersion),
+        });
 
         this.connection.on(LoginResultPacket, (packet) => this.handleLoginResult(packet));
         this.connection.on(SetNicknameResultPacket, (packet) => this.handleSetNicknameResult(packet));
@@ -144,7 +147,9 @@ export class EngineClient {
             return Promise.resolve(failedLogin(LoginResult.InvalidTicket));
         }
 
-        return this.request(this.logins, () => this.connection.send(TicketLogin, { ticket, replaceExisting: options.replaceExisting ?? false }));
+        return this.request(this.logins, () =>
+            this.connection.send(TicketLogin, { ticket, replaceExisting: options.replaceExisting ?? false }),
+        );
     }
 
     // 규칙에 맞지 않으면 보내지 않고 InvalidNickname
@@ -181,7 +186,6 @@ export class EngineClient {
             this.onEntered?.({ userId: packet.userId, provider: packet.provider, nickname: packet.nickname });
         }
     }
-
 
     private handleSetNicknameResult(packet: SetNicknameResultPacket): void {
         this.nicknames.resolve(packet);

@@ -10,7 +10,7 @@
 
 import { maxNicknameBytes } from './login-protocol.js';
 import { EnginePacketId } from './packet-ids.js';
-import { definePacket, maxPacketSize, PacketError, type PacketReader, type PacketWriter } from './packet.js';
+import { definePacket, maxPacketSize, PacketError, type PacketReader, type PacketWriter } from '@realtime-net/packet';
 
 // 공간 안에서 사용자를 가리키는 값(uint16)
 export type EntityId = number;

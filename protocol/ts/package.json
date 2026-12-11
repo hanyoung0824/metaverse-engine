@@ -1,0 +1,22 @@
+{
+    "name": "@metaverse/protocol",
+    "version": "0.1.0",
+    "private": true,
+    "description": "metaverse-engine packet definitions for browsers: packet ids, login and world packets. Same bytes as protocol/include (C++)",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "files": [
+        "src"
+    ],
+    "scripts": {
+        "check": "tsc --noEmit",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@types/node": "^26.6.11",
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.2"
+    }
+}

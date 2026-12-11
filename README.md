@@ -18,10 +18,11 @@ server/                 게임 서버 (C++, 공유 라이브러리 metaverse::se
 login-api/              로그인 API 서버 (Go, 모듈 하나). 게스트, 구글 로그인, 계정 연동, 입장권, 로그인 토큰 기한
 web/                    브라우저 쪽 (TypeScript)
 ├── app/                웹 페이지 (Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
-├── client/             클라이언트 부품 (@metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태, 엔진 패킷 TS 정의. 화면 없음
+├── client/             클라이언트 부품 (@metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태. 엔진 패킷과 패킷 형식도 다시 내보냄. 화면 없음
 └── world/              3D 월드 (Babylon.js, @metaverse/world). 맵, 아바타, 애니메이션, 이동, 카메라, 소리
 protocol/               엔진 패킷 (protocol/README.md)
 ├── include/            C++ 정의 (헤더만, 타깃 metaverse::protocol)
+├── ts/                 TS 정의 (@metaverse/protocol). 패킷 형식은 realtime-net의 ts/ (@realtime-net/packet)
 └── vectors/            골든 바이트. C++과 TS 테스트가 같은 파일로 확인
 examples/hello-cartridge/  가장 작은 서버 카트리지 (월드만 켬). 엔진만 받아 띄워 볼 때, 새 카트리지의 출발점
 external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재접속
@@ -100,7 +101,8 @@ deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실
 ## 클라이언트 라이브러리
 
 `web/client/`는 웹 클라이언트(`web/app/`)와 클라이언트 카트리지가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없습니다.
-npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌드할 때 이 소스를 직접 가리키고, 카트리지는 타입 확인용으로 `"@metaverse/client": "file:../../metaverse-engine/web/client"`를 둡니다.
+npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌드할 때 이 소스를 직접 가리키고, 카트리지는 타입 확인용으로 `"@metaverse/client": "file:../external/metaverse/web/client"`를 둡니다.
+엔진 패킷 정의(`protocol/ts`, `@metaverse/protocol`)와 패킷 형식(`external/realtime-net/ts`, `@realtime-net/packet`)을 가져다 쓰고 함께 다시 내보내므로, 쓰는 쪽은 `@metaverse/client` 하나만 가져옵니다. 두 패키지는 경로 별칭으로 찾으므로, `@metaverse/client`를 타입 확인하는 tsconfig와 빌드하는 vite 설정에 같은 별칭이 있어야 합니다(`web/app/tsconfig.json`, `web/app/vite.config.ts` 참고).
 
 - `AuthClient`: 로그인 API. 게스트, 구글 로그인, 계정 연동, 로그아웃, 입장권. 쿠키는 브라우저가 들고 다님
 - `EngineClient`: 게임 서버 접속, 입장권 로그인, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
@@ -119,7 +121,7 @@ const login = await client.loginWithTicket(await auth.ticket('my-game')); // 서
 if (!login.nickname) await client.setNickname('셜록');
 ```
 
-엔진 패킷이나 realtime-net 제어 패킷을 바꾸면 `web/client/src`도 같이 바꿉니다. 테스트는 Node 22 이상에서 돌립니다.
+엔진 패킷을 바꾸면 `protocol/`(C++과 TS)을, 패킷 형식을 바꾸면 realtime-net(`packet/`과 `ts/`)을, realtime-net 제어 패킷(접속 인사, 하트비트)을 바꾸면 `web/client/src/control.ts`, `connection.ts`도 같이 바꿉니다. 테스트는 Node 22 이상에서 돌립니다.
 
 ```
 cd web/client
@@ -435,7 +437,7 @@ DB URL이 없으면 DB 테스트는 건너뜁니다. 게임 서버 테스트는 
 
 입장권 형식이 C++과 Go에서 같은지는 두 쪽 테스트가 같은 골든 입장권으로 확인합니다(`server/tests/TicketTests.cpp`, `login-api/internal/ticket/ticket_test.go`). 형식을 바꾸면 둘 다 바꿉니다.
 
-엔진 패킷도 같은 방식입니다. C++(`protocol/tests/GoldenTests.cpp`, ctest)과 TS(`web/client/tests/golden.test.ts`, `npm test`)가 `protocol/vectors/engine-packets.json`의 바이트와 맞춰 봅니다. 자세한 규칙은 `protocol/README.md`에 있습니다.
+엔진 패킷도 같은 방식입니다. C++(`protocol/tests/GoldenTests.cpp`, ctest)과 TS(`protocol/ts/tests/golden.test.ts`, `cd protocol/ts && npm test`)가 `protocol/vectors/engine-packets.json`의 바이트와 맞춰 봅니다. 자세한 규칙은 `protocol/README.md`에 있습니다.
 
 로그인 API 서버(`login-api/`)는 Go 모듈 하나입니다. `main.go`(설정, 실행), `internal/api`(HTTP 처리), `internal/accounts`(계정 DB 작업), `internal/ticket`(입장권 서명), `internal/google`(구글 ID 토큰 검증)은 로그인 전용이고, `internal/config`(JSONC 설정, 환경 변수)와 `internal/pgdb`(PostgreSQL 접속 풀, 트랜잭션)는 로그인에 묶이지 않아 나중에 다른 Go 서비스(예: WebTransport 게이트웨이)와 같이 쓸 곳으로 옮길 수 있게 나눠 두었습니다.
 

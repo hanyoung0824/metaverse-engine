@@ -20,7 +20,7 @@ import {
     type PlayerJoinedPacket,
     type Pose,
     type WorldSnapshotPacket,
-} from './world-protocol.js';
+} from '@metaverse/protocol';
 
 export interface WorldSelf {
     entityId: EntityId;

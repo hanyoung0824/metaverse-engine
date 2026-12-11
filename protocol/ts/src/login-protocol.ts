@@ -6,7 +6,7 @@
 //   2. 닉네임이 비어 있으면 SetNickname → SetNicknameResult
 //   3. 닉네임이 정해지면 입장해 콘텐츠 패킷을 주고받음
 
-import { definePacket, PacketError } from './packet.js';
+import { definePacket, PacketError } from '@realtime-net/packet';
 import { EnginePacketId } from './packet-ids.js';
 
 // 닉네임 글자 수(유니코드 코드 포인트 기준)

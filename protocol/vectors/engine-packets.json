@@ -1,5 +1,5 @@
 {
-    "about": "엔진 패킷 골든 바이트. C++(protocol/tests/GoldenTests.cpp)과 TS(web/client/tests/golden.test.ts)가 같은 값으로 패킷을 만들어 bytes와 같은지, bytes를 읽어 같은 값이 나오는지 확인함. 패킷 형식을 바꾸면 engineProtocolVersion을 올리고 여기도 고침. 64비트 정수는 문자열, bytes는 크기와 id를 포함한 패킷 전체(16진수)",
+    "about": "엔진 패킷 골든 바이트. C++(protocol/tests/GoldenTests.cpp)과 TS(protocol/ts/tests/golden.test.ts)가 같은 값으로 패킷을 만들어 bytes와 같은지, bytes를 읽어 같은 값이 나오는지 확인함. 패킷 형식을 바꾸면 engineProtocolVersion을 올리고 여기도 고침. 64비트 정수는 문자열, bytes는 크기와 id를 포함한 패킷 전체(16진수)",
     "engineProtocolVersion": 7,
     "packets": [
         {

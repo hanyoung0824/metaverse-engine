@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
+import { readBody, serialize, type PacketType } from '@realtime-net/packet';
 import {
     engineProtocolVersion,
     LoginResultPacket,
@@ -11,14 +12,11 @@ import {
     MoveRejected,
     PlayerJoined,
     PlayerLeft,
-    readBody,
-    serialize,
     SetNickname,
     SetNicknameResultPacket,
     TicketLogin,
     WorldEntered,
     WorldSnapshot,
-    type PacketType,
 } from '../src/index.js';
 
 interface Vector {
@@ -27,9 +25,10 @@ interface Vector {
     bytes: string;
 }
 
-const vectors = JSON.parse(
-    readFileSync(new URL('../../../protocol/vectors/engine-packets.json', import.meta.url), 'utf8'),
-) as { engineProtocolVersion: number; packets: Vector[] };
+const vectors = JSON.parse(readFileSync(new URL('../../vectors/engine-packets.json', import.meta.url), 'utf8')) as {
+    engineProtocolVersion: number;
+    packets: Vector[];
+};
 
 // 패킷마다 값 타입이 달라 unknown으로 묶음. 값은 아래에서 바이트와 맞춰 봄
 const types = {
