@@ -3,7 +3,7 @@
 //   const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVersion: 1 });
 //   client.on(Said, (packet) => ...);         // 콘텐츠 패킷 핸들러는 connect() 전에 등록
 //   await client.connect();
-//   const login = await client.loginWithTicket(await auth.ticket());  // 입장권은 로그인 API 서버(AuthClient)에서 받음
+//   const login = await client.loginWithTicket(await auth.ticket('my-game'));  // 입장권은 로그인 API 서버(AuthClient)에서 받음
 //   if (!login.nickname) await client.setNickname('봉봉곰');
 //   // onEntered가 불리면 콘텐츠 패킷을 보낼 수 있음
 

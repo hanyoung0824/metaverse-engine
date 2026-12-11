@@ -12,7 +12,16 @@ if(MSVC)
 endif()
 add_test(NAME metaverse_world_tests COMMAND metaverse_world_tests)
 
-# METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+# 입장권 확인. DB가 필요 없음. 엔진 라이브러리 밖에 내보내지 않는 src/의 코드를 씀
+add_executable(metaverse_ticket_tests TicketTests.cpp)
+target_include_directories(metaverse_ticket_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+target_link_libraries(metaverse_ticket_tests PRIVATE metaverse::server)
+if(MSVC)
+	target_compile_options(metaverse_ticket_tests PRIVATE /utf-8)
+endif()
+add_test(NAME metaverse_ticket_tests COMMAND metaverse_ticket_tests)
+
+# METAVERSE_TEST_SERVICE_DATABASE_URL이 없으면 건너뜀
 add_executable(metaverse_engine_server_tests EngineServerTests.cpp)
 target_include_directories(metaverse_engine_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 target_link_libraries(metaverse_engine_server_tests PRIVATE metaverse::server realtimenet::client)
@@ -22,7 +31,7 @@ endif()
 add_test(NAME metaverse_engine_server_tests COMMAND metaverse_engine_server_tests)
 set_tests_properties(metaverse_engine_server_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 
-# METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+# METAVERSE_TEST_SERVICE_DATABASE_URL이 없으면 건너뜀
 add_executable(metaverse_database_tests DatabaseTests.cpp)
 target_link_libraries(metaverse_database_tests PRIVATE metaverse::server)
 if(MSVC)

@@ -5,15 +5,14 @@
 //   const auth = new AuthClient();
 //   const account = await auth.me();                  // 전에 로그인했으면 그 계정, 아니면 null
 //   await auth.loginAsGuest();                         // 또는 loginWithGoogle(idToken)
-//   await client.loginWithTicket(await auth.ticket()); // 게임 서버에 들어감
+//   await client.loginWithTicket(await auth.ticket('my-game')); // 그 서비스의 게임 서버에 들어감
 
 import { AuthProvider, isSocialProvider } from './engine-protocol.js';
 
+// 공용 계정. 닉네임은 서비스마다 달라 게임 서버가 로그인할 때 알려 줌(LoginResult)
 export interface AuthAccount {
     userId: bigint;
     provider: AuthProvider;
-    // 아직 정하지 않았으면 빈 문자열
-    nickname: string;
 }
 
 // 서버가 돌려준 실패 이름
@@ -23,6 +22,7 @@ export type AuthErrorCode =
     | 'NotGuest' // 연동하려는 계정이 게스트가 아님
     | 'AccountInUse' // 그 소셜 계정으로 이미 다른 계정이 있음
     | 'GuestLoginDisabled' // 이 서버는 게스트 계정을 받지 않음. 소셜 계정으로 연동하면 들어옴
+    | 'UnknownService' // 로그인 API 서버가 입장권을 주지 않는 서비스 이름
     | 'Unavailable' // DB나 그 소셜 로그인 설정이 없거나 잠시 쓸 수 없음
     | 'BadRequest'
     | 'NetworkError'; // 로그인 API 서버에 닿지 못함
@@ -40,11 +40,10 @@ export class AuthError extends Error {
 interface AccountJson {
     userId: string;
     provider: number;
-    nickname: string;
 }
 
 function toAccount(json: AccountJson): AuthAccount {
-    return { userId: BigInt(json.userId), provider: json.provider as AuthProvider, nickname: json.nickname };
+    return { userId: BigInt(json.userId), provider: json.provider as AuthProvider };
 }
 
 // 이 서버가 받는 로그인 방식
@@ -101,9 +100,10 @@ export class AuthClient {
         return this.link(AuthProvider.Google, idToken);
     }
 
-    // 게임 서버 입장권. 받은 뒤 바로 EngineClient.loginWithTicket()으로 넘김
-    async ticket(): Promise<string> {
-        return (await this.request<{ ticket: string }>('POST', '/ticket')).ticket;
+    // service 게임 서버의 입장권. 받은 뒤 바로 EngineClient.loginWithTicket()으로 넘김
+    // service는 게임 서버 설정의 서비스 이름(SERVICE_NAME)과 같아야 함. 다른 서비스의 게임 서버는 받지 않음
+    async ticket(service: string): Promise<string> {
+        return (await this.request<{ ticket: string }>('POST', '/ticket', { service })).ticket;
     }
 
     // 이 브라우저의 로그인을 지움. 게스트 계정이면 다시 들어올 수 없게 되므로 먼저 연동을 권함

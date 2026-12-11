@@ -1,6 +1,6 @@
-// Package api는 로그인 API의 HTTP 처리. 모든 게임이 같이 쓰는 계정 DB로 게스트, 소셜(구글) 로그인과 계정 연동을 처리함
-// 로그인에 성공하면 로그인 토큰을 HttpOnly 쿠키로 심고, 게임에 들어갈 때는 그 쿠키로 일회용 입장권을 받아 감
-// 게임 서버는 입장권만 받으므로 쿠키나 소셜 로그인을 다루지 않음
+// Package api는 로그인 API의 HTTP 처리. 모든 서비스(게임)가 같이 쓰는 계정 DB로 게스트, 소셜(구글) 로그인과 계정 연동을 처리함
+// 로그인에 성공하면 로그인 토큰을 HttpOnly 쿠키로 심고, 게임에 들어갈 때는 그 쿠키로 서비스 하나용 입장권을 받아 감
+// 입장권은 서명한 값이라(internal/ticket) 게임 서버는 공개 키로 확인만 하고 계정 DB에 닿지 않음
 //
 // API (요청, 응답 본문은 JSON. POST는 Content-Type: application/json이어야 함)
 //
@@ -10,10 +10,11 @@
 //	POST /auth/social  { provider, credential } → 200 { account } + 쿠키 | 401 InvalidCredential
 //	POST /auth/link    { provider, credential } → 200 { account } | 401 NotLoggedIn, InvalidCredential
 //	                                              | 409 NotGuest, AccountInUse
-//	POST /auth/ticket  게임 서버 입장권           → 200 { ticket, account } | 401 NotLoggedIn
+//	POST /auth/ticket  { service }  게임 서버 입장권 → 200 { ticket, account } | 401 NotLoggedIn
+//	                                              | 400 UnknownService (이 서버가 입장권을 주지 않는 서비스)
 //	                                              | 403 GuestLoginDisabled (게스트를 받지 않는 서버의 게스트 계정)
 //	POST /auth/logout  쿠키의 로그인 토큰을 지움   → 200 {}
-//	account = { "userId": "123"(문자열), "provider": 0 게스트 | 1 구글, "nickname": "" }
+//	account = { "userId": "123"(문자열), "provider": 0 게스트 | 1 구글 }. 닉네임은 서비스마다 달라 게임 서버가 알려 줌
 //	실패하면 { "error": "이름" }. 잘못된 요청은 400 BadRequest, JSON이 아니면 415 JsonRequired, 없는 주소는 404 NotFound
 //	DB나 그 소셜 로그인 설정이 없으면 503 Unavailable
 //
@@ -30,6 +31,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +43,7 @@ import (
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/accounts"
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/google"
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/pgdb"
+	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/ticket"
 )
 
 // CookieName은 로그인 토큰을 담는 쿠키
@@ -58,9 +61,13 @@ type Options struct {
 	// 소셜 로그인 방식별 검증기. 없는 방식은 Unavailable
 	Verifiers map[accounts.Provider]google.Verifier
 	// HTTPS로 서비스하면 true. 쿠키에 Secure를 붙여 HTTPS로만 보내게 함
-	SecureCookie          bool
+	SecureCookie bool
+	// 입장권 서명 키. 없으면 입장권을 주지 않음(Unavailable)
+	TicketSigner          ticket.Signer
 	TicketLifetimeSeconds int64
-	TokenLimits           accounts.TokenLimits
+	// 입장권을 주는 서비스 이름들(ticket.ValidService). 여기 없는 서비스는 UnknownService
+	Services    []string
+	TokenLimits accounts.TokenLimits
 	// false면 게스트 계정을 새로 만들지 않고, 이미 있는 게스트 계정에도 입장권을 주지 않음
 	// 게스트 계정은 소셜 계정으로 연동(/auth/link)하면 다시 들어올 수 있음
 	AllowGuests bool
@@ -81,6 +88,7 @@ var (
 	errBadRequest         = &httpError{http.StatusBadRequest, "BadRequest", false}
 	errJSONRequired       = &httpError{http.StatusUnsupportedMediaType, "JsonRequired", false}
 	errNotFound           = &httpError{http.StatusNotFound, "NotFound", false}
+	errUnknownService     = &httpError{http.StatusBadRequest, "UnknownService", false}
 	errUnavailable        = &httpError{http.StatusServiceUnavailable, "Unavailable", false}
 )
 
@@ -500,11 +508,38 @@ func (s *server) link(r *request) (any, error) {
 	return result, nil
 }
 
+// parseService는 { service: "이름" }에서 이 서버가 입장권을 주는 서비스 이름을 꺼냄
+func (s *server) parseService(body json.RawMessage) (string, error) {
+	var fields struct {
+		Service *string `json:"service"`
+	}
+
+	if err := json.Unmarshal(body, &fields); err != nil || fields.Service == nil {
+		return "", errBadRequest
+	}
+
+	if !slices.Contains(s.Services, *fields.Service) {
+		return "", errUnknownService
+	}
+
+	return *fields.Service, nil
+}
+
 func (s *server) ticket(r *request) (any, error) {
 	token, err := requireCookie(r)
 
 	if err != nil {
 		return nil, err
+	}
+
+	service, err := s.parseService(r.body)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if s.TicketSigner.IsZero() {
+		return nil, errUnavailable
 	}
 
 	return s.inTx(r.Context(), func(tx pgx.Tx) (any, error) {
@@ -522,7 +557,8 @@ func (s *server) ticket(r *request) (any, error) {
 			return nil, errGuestLoginDisabled
 		}
 
-		ticket, err := accounts.IssueTicket(r.Context(), tx, account.UserID, s.TicketLifetimeSeconds)
+		expiresAt := time.Now().Add(time.Duration(s.TicketLifetimeSeconds) * time.Second)
+		issued, err := s.TicketSigner.Issue(int16(account.Provider), account.UserID, service, expiresAt)
 
 		if err != nil {
 			return nil, err
@@ -531,7 +567,7 @@ func (s *server) ticket(r *request) (any, error) {
 		return struct {
 			Ticket  string           `json:"ticket"`
 			Account accounts.Account `json:"account"`
-		}{ticket, account}, nil
+		}{issued, account}, nil
 	})
 }
 

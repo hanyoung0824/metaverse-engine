@@ -1,7 +1,10 @@
-# 개발용 계정 DB(PostgreSQL). 서버와 웹 페이지는 도커 없이 이 PC에서 직접 띄움(start.sh)
+# 개발용 DB(PostgreSQL). 계정 DB(metaverse_account)와 서비스 DB(metaverse_service) 두 개
+# 서버와 웹 페이지는 도커 없이 이 PC에서 직접 띄움(start.sh)
 # 이 폴더의 .env(저장소에 올리지 않음, .env.example 참고)에 실제 값을 적음
 #   올리기: docker compose up -d     내리기: docker compose down (DB까지 지우려면 down -v)
-# 처음 만들 때만 database/schema.sql을 실행함. 그 뒤 바뀐 스키마는 database/migrations를 직접 적용함
+# 처음 만들 때만 database/account.sql과 database/docker/002-service-database.sh(서비스 DB)를 실행함
+# 그 뒤 바뀐 스키마는 database/migrations를 직접 적용함. 컨테이너 안 /migrations에 있음
+#   docker compose exec postgres bash /migrations/<파일>.sh
 name: metaverse-dev
 
 services:
@@ -12,6 +15,7 @@ services:
       POSTGRES_USER: metaverse
       POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:?.env에 ACCOUNT_DB_PASSWORD를 적어야 함}
       POSTGRES_DB: metaverse_account
+      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?.env에 SERVICE_DB_PASSWORD를 적어야 함}
     # 이 PC 안에서만 열림. 서버들이 127.0.0.1:5432로 붙음
     # 다른 기기의 DB 프로그램(pgAdmin 등)으로 보려면 VPN 같은 사설 망으로만 이 포트를 넘김
     #   예: tailscale serve --bg --tcp 5432 tcp://127.0.0.1:5432
@@ -19,7 +23,10 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ../../database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ../../database/account.sql:/docker-entrypoint-initdb.d/001-account.sql:ro
+      - ../../database/docker/002-service-database.sh:/docker-entrypoint-initdb.d/002-service-database.sh:ro
+      - ../../database/service.sql:/schema/service.sql:ro
+      - ../../database/migrations:/migrations:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U metaverse -d metaverse_account"]
       interval: 2s

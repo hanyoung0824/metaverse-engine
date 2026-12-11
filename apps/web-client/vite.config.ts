@@ -3,6 +3,7 @@
 //   CARTRIDGE_CLIENT_SOURCE_DIR  클라이언트 카트리지 폴더(src/index.ts가 있는 곳). 상대 경로는 deploy/dev 기준. 없으면 빈 카트리지
 //   CARTRIDGE_ASSETS_DIR         카트리지 리소스 폴더(맵, 캐릭터, 소리). 페이지에서 /cartridge/assets/...로 읽음. 없으면 내보내지 않음
 //   GOOGLE_LOGIN_CLIENT_ID       구글 로그인 웹 클라이언트 ID. 없으면 구글 로그인을 숨김
+//   SERVICE_NAME                 이 페이지가 붙는 서비스 이름. 로그인 API 서버에서 이 서비스용 입장권을 받음
 //   WEB_ADDRESS, WEB_PORT        개발 서버를 열 주소와 포트. 없으면 127.0.0.1, 5173
 //   SERVER_URL            게임 서버 주소. 없으면 같은 주소의 /ws
 // 이 값들은 빌드한 JS에 그대로 들어가 누구나 볼 수 있음. 비밀 값을 넣지 않음
@@ -32,6 +33,7 @@ export default defineConfig(({ mode }) => {
         plugins: [cartridgeAssets(cartridgeAssetsDir)],
         define: {
             __GOOGLE_CLIENT_ID__: JSON.stringify(env.GOOGLE_LOGIN_CLIENT_ID ?? ''),
+            __SERVICE_NAME__: JSON.stringify(env.SERVICE_NAME ?? ''),
             __SERVER_URL__: JSON.stringify(env.SERVER_URL ?? ''),
         },
         resolve: {

@@ -1,22 +1,17 @@
 #include "metaverse/server/EngineServer.hpp"
 
-#include "Accounts.hpp"
+#include "Players.hpp"
+#include "Ticket.hpp"
 #include "metaverse/protocol/WorldPackets.hpp"
 #include "realtimenet/network/Connection.hpp"
 #include "realtimenet/utility/Log.hpp"
 
+#include <chrono>
+#include <iostream>
 #include <utility>
 
 namespace metaverse
 {
-    namespace
-    {
-        EngineServer::LoggedInAccount loggedIn(accounts::Account account)
-        {
-            return {account.userId, account.provider, std::move(account.nickname)};
-        }
-    } // namespace
-
     EngineServer::EngineServer(std::string configPath, std::unique_ptr<Cartridge> cartridge,
                                nlohmann::json cartridgeConfig)
         : Server(std::move(configPath), makeProtocolVersion(cartridge->getProtocolVersion())),
@@ -30,6 +25,36 @@ namespace metaverse
     }
 
     EngineServer::~EngineServer() = default;
+
+    bool EngineServer::setLogin(std::string service, const std::vector<std::string> &publicKeys)
+    {
+        if (m_started)
+        {
+            std::cerr << "setLogin() must be called before run()\n";
+            return false;
+        }
+
+        if (!tickets::isValidService(service))
+        {
+            std::cerr << "Invalid service name \"" << service << "\" (lowercase letters, digits and -)\n";
+            return false;
+        }
+
+        auto verifier = std::make_unique<tickets::Verifier>();
+
+        for (const std::string &key : publicKeys)
+        {
+            if (!verifier->addPublicKey(key))
+            {
+                std::cerr << "Invalid ticket public key \"" << key << "\" (32 bytes in base64url)\n";
+                return false;
+            }
+        }
+
+        m_service = std::move(service);
+        m_tickets = std::move(verifier);
+        return true;
+    }
 
     bool EngineServer::enableWorld(WorldSettings settings)
     {
@@ -68,7 +93,16 @@ namespace metaverse
 
         if (!m_database.isRunning())
         {
-            realtimenet::logWarning("No database, logins will be refused");
+            realtimenet::logWarning("No service database, logins will be refused");
+        }
+
+        if (!m_tickets || !m_tickets->hasKeys())
+        {
+            realtimenet::logWarning("No service name or ticket public keys, logins will be refused");
+        }
+        else
+        {
+            realtimenet::logInfo("Accepting tickets for service ", m_service);
         }
     }
 
@@ -141,7 +175,7 @@ namespace metaverse
             return false;
         }
 
-        if (!m_database.isRunning())
+        if (!m_database.isRunning() || !m_tickets || !m_tickets->hasKeys())
         {
             connection->send(s2c::LoginResult(LoginResult::Unavailable));
             return false;
@@ -159,23 +193,46 @@ namespace metaverse
             return;
         }
 
-        m_database.execute([ticket = packet.ticket](pqxx::work &work) { return accounts::redeemTicket(work, ticket); },
-                           [this, connection, replaceExisting = packet.replaceExisting](
-                               std::optional<std::optional<accounts::Account>> account) {
-                               if (!account)
-                               {
-                                   finishLogin(connection, LoginResult::Unavailable, {});
-                               }
-                               else if (!*account)
-                               {
-                                   finishLogin(connection, LoginResult::InvalidTicket, {});
-                               }
-                               else
-                               {
-                                   finishLogin(connection, LoginResult::Ok, loggedIn(std::move(**account)),
-                                               replaceExisting);
-                               }
-                           });
+        // 서명과 서비스, 기한은 DB 없이 여기서 확인함. 한 번만 쓰는 것은 서비스 DB가 막음
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                             std::chrono::system_clock::now().time_since_epoch())
+                             .count();
+        tickets::Ticket ticket;
+        const tickets::Check check = m_tickets->verify(packet.ticket, m_service, now, ticket);
+
+        if (check != tickets::Check::Ok)
+        {
+            // 다른 서비스용이거나 기한이 지난 것은 설정이나 시계 문제일 수 있어 남김. 나머지는 조작이나 잡음
+            if (check == tickets::Check::WrongService || check == tickets::Check::Expired)
+            {
+                realtimenet::logInfo(connection->getAddress(), " sent a ticket ",
+                                     check == tickets::Check::Expired ? "that expired" : "for another service");
+            }
+
+            finishLogin(connection, LoginResult::InvalidTicket, {});
+            return;
+        }
+
+        m_database.execute(
+            [userId = ticket.userId, nonce = ticket.nonceHex(), expiresAt = ticket.expiresAt](pqxx::work &work) {
+                return players::redeemTicket(work, userId, nonce, expiresAt);
+            },
+            [this, connection, ticket, replaceExisting = packet.replaceExisting](
+                std::optional<std::optional<std::string>> nickname) {
+                if (!nickname)
+                {
+                    finishLogin(connection, LoginResult::Unavailable, {});
+                }
+                else if (!*nickname)
+                {
+                    finishLogin(connection, LoginResult::InvalidTicket, {});
+                }
+                else
+                {
+                    finishLogin(connection, LoginResult::Ok, {ticket.userId, ticket.provider, std::move(**nickname)},
+                                replaceExisting);
+                }
+            });
     }
 
     void EngineServer::finishLogin(const std::shared_ptr<realtimenet::Connection> &connection, LoginResult result,
@@ -279,9 +336,9 @@ namespace metaverse
 
         m_database.execute(
             [userId, nickname = packet.nickname](pqxx::work &work) {
-                return accounts::setNickname(work, userId, nickname);
+                return players::setNickname(work, userId, nickname);
             },
-            [this, session, userId, nickname = packet.nickname](std::optional<accounts::NicknameOutcome> outcome) {
+            [this, session, userId, nickname = packet.nickname](std::optional<players::NicknameOutcome> outcome) {
                 const auto found = m_accounts.find(session->getId());
 
                 if (found == m_accounts.end())
@@ -296,13 +353,13 @@ namespace metaverse
                 {
                     switch (*outcome)
                     {
-                        case accounts::NicknameOutcome::Set:
+                        case players::NicknameOutcome::Set:
                             result = SetNicknameResult::Ok;
                             break;
-                        case accounts::NicknameOutcome::Taken:
+                        case players::NicknameOutcome::Taken:
                             result = SetNicknameResult::NicknameTaken;
                             break;
-                        case accounts::NicknameOutcome::AlreadySet:
+                        case players::NicknameOutcome::AlreadySet:
                             result = SetNicknameResult::AlreadySet;
                             break;
                     }
@@ -324,7 +381,7 @@ namespace metaverse
     {
         std::shared_ptr<User> user = m_users.add(session, userId, std::move(nickname));
 
-        // 닉네임은 DB에서 유일하고 같은 계정은 두 번 로그인하지 못하므로 실패하지 않음
+        // 닉네임은 서비스 DB에서 유일하고 같은 계정은 두 번 로그인하지 못하므로 실패하지 않음
         if (!user)
         {
             realtimenet::logError("User ", userId, " could not enter");

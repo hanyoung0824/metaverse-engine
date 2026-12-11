@@ -9,8 +9,10 @@ add_library(metaverse_engine SHARED
 	${INCLUDE_DIR}/User.hpp
 	${INCLUDE_DIR}/UserManager.hpp
 	${INCLUDE_DIR}/World.hpp
-	${SOURCE_DIR}/Accounts.hpp
-	${SOURCE_DIR}/Accounts.cpp
+	${SOURCE_DIR}/Players.hpp
+	${SOURCE_DIR}/Players.cpp
+	${SOURCE_DIR}/Ticket.hpp
+	${SOURCE_DIR}/Ticket.cpp
 	${SOURCE_DIR}/Database.cpp
 	${SOURCE_DIR}/EngineServer.cpp
 	${SOURCE_DIR}/User.cpp

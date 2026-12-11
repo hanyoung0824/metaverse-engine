@@ -24,7 +24,9 @@ packages/               가져다 쓰는 부품
 └── world/              3D 월드 (TypeScript, Babylon.js, @metaverse/world). 맵, 아바타, 애니메이션, 이동, 카메라, 소리
 external/realtime-net/  네트워크 계층 (git submodule). 연결, 세션, 재접속
 cmake/                  metaverse_add_cartridge()
-database/schema.sql     엔진 DB 스키마 (계정, 로그인 방식, 로그인 토큰, 입장권)
+database/account.sql    공용 계정 DB 스키마 (계정, 로그인 방식, 로그인 토큰). 로그인 API 서버만 씀
+database/service.sql    서비스 DB 스키마 (플레이어 닉네임과 옵션, 쓴 입장권). 서비스마다 하나, 게임 서버만 씀
+database/docker/        도커 postgres가 처음 뜰 때 서비스 DB와 그 사용자를 만드는 스크립트
 docker/                 스테이징 이미지 만드는 법: 게임 서버, 로그인 API 서버, 웹 클라이언트 (Dockerfile, Caddyfile)
 deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실제 값은 .env
 deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값은 .env
@@ -39,15 +41,16 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 
 ## 로그인
 
-로그인은 두 서버가 나눠 맡습니다. 둘 다 모든 게임이 같이 쓰는 계정 DB(`metaverse_account`)를 봅니다. 사용자 ID는 DB의 `account_id`이고, 닉네임도 모든 게임에서 같습니다.
+계정은 여러 서비스(게임)가 같이 씁니다. 한 번 로그인하면 계정 하나로 모든 서비스에 들어가고, 닉네임 같은 서비스별 정보는 서비스마다 따로 둡니다.
 
-- 로그인 API 서버 `apps/login-api/` (Go, HTTP): 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 일회용 입장권을 줌
-- 게임 서버 `metaverse_server` (WebSocket): 입장권만 확인하고 닉네임, 입장을 처리함. 쿠키나 구글은 모름
+- 로그인 API 서버 `apps/login-api/` (Go, HTTP): 공용 계정 DB(`metaverse_account`)를 혼자 씀. 게스트, 구글 로그인과 계정 연동. 성공하면 로그인 토큰을 쿠키로 심고, 게임에 들어갈 때 그 서비스용 입장권을 서명해 줌
+- 게임 서버 `metaverse_server` (WebSocket): 자기 서비스 DB(`metaverse_service`)만 씀. 입장권을 공개 키로 확인하고 닉네임, 입장을 처리함. 계정 DB, 쿠키, 구글은 모름
+- 사용자 ID는 계정 DB의 `account_id`이고 모든 서비스에서 같습니다. 닉네임은 서비스마다 정합니다
 
 ```
 브라우저 ──POST /auth/guest, /auth/social──▶ 로그인 API 서버   쿠키(로그인 토큰) 받음
-브라우저 ──POST /auth/ticket (쿠키)────────▶ 로그인 API 서버   입장권(1분, 한 번) 받음
-브라우저 ──TicketLogin(입장권)─────────────▶ 게임 서버     LoginResult(userId, 방식, 닉네임)
+브라우저 ──POST /auth/ticket { service } (쿠키)▶ 로그인 API 서버   그 서비스용 입장권(1분, 한 번, 서명) 받음
+브라우저 ──TicketLogin(입장권)─────────────▶ 게임 서버     서명, 서비스, 기한 확인 → LoginResult(userId, 방식, 닉네임)
 ```
 
 로그인 API (`apps/login-api/internal/api/api.go`). 본문은 JSON이고 POST는 `Content-Type: application/json`이어야 합니다.
@@ -59,10 +62,10 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 | `POST /auth/guest` | 새 게스트 계정 | `{ account }` + 쿠키, 게스트를 받지 않으면 403 `GuestLoginDisabled` |
 | `POST /auth/social` `{ provider, credential }` | 소셜 로그인. 처음 보는 계정이면 만듦 | `{ account }` + 쿠키, 401 `InvalidCredential` |
 | `POST /auth/link` `{ provider, credential }` | 게스트 계정을 소셜 계정으로 바꿈 | `{ account }`, 409 `NotGuest`, `AccountInUse` |
-| `POST /auth/ticket` | 게임 서버 입장권 | `{ ticket, account }`, 게스트를 받지 않는 서버의 게스트 계정이면 403 `GuestLoginDisabled` |
+| `POST /auth/ticket` `{ service }` | 그 서비스의 게임 서버 입장권 | `{ ticket, account }`, 모르는 서비스면 400 `UnknownService`, 게스트를 받지 않는 서버의 게스트 계정이면 403 `GuestLoginDisabled` |
 | `POST /auth/logout` | 쿠키의 로그인 토큰을 지움 | `{}` |
 
-`account`는 `{ "userId": "123", "provider": 0, "nickname": "" }`입니다(provider 0 게스트, 1 구글).
+`account`는 `{ "userId": "123", "provider": 0 }`입니다(provider 0 게스트, 1 구글). 닉네임은 서비스마다 달라서 게임 서버가 `LoginResult`로 알려 줍니다.
 
 게임 서버 패킷:
 
@@ -81,13 +84,15 @@ deploy/staging/         스테이징 (전체 compose, 서버 설정). 실제 값
 
 - 로그인 토큰: 쿠키 `metaverse_login`에 `HttpOnly; SameSite=Strict; Path=/auth`로 둡니다. 페이지의 JS는 읽지 못합니다. 브라우저마다 하나씩 생기고, DB(`login_tokens`)에는 SHA-256만 둡니다. HTTPS로 서비스하면 설정의 `cookie.secure`를 켭니다
 - 로그인 토큰 기한: 마지막으로 쓴 뒤 30일(`loginTokenIdleSeconds`)이 지나거나 만든 뒤 1년(`loginTokenLifetimeSeconds`)이 지나면 서버가 받지 않습니다(401 `NotLoggedIn`, 쿠키도 지움). 쓸 때마다(`/auth/me`, `/auth/ticket`, `/auth/link`) 마지막 사용 시각이 갱신되므로, 자주 들어오는 사람은 1년까지 다시 로그인하지 않습니다. 쿠키 수명(`Max-Age`)은 `loginTokenLifetimeSeconds`입니다. 기한이 지난 토큰 행은 게스트를 만들 때와 소셜 로그인으로 토큰을 줄 때 같은 트랜잭션에서 DB에서 지웁니다
-- 입장권: 무작위 값이고 DB(`login_tickets`)에 해시만 둡니다. 게임 서버가 한 번 쓰면 지우고, 1분이 지나면 쓸 수 없습니다
+- 입장권: 로그인 API 서버가 Ed25519 서명 키(`TICKET_SIGNING_KEY`)로 (계정 id, 로그인 방식, 서비스 이름, 만료 시각, 무작위 nonce)에 서명한 값입니다. 형식은 `apps/login-api/internal/ticket/ticket.go` 맨 위에 있습니다. 게임 서버는 공개 키(`TICKET_PUBLIC_KEYS`)로 서명을 확인하고, 자기 서비스 이름과 같은지, 1분(`ticketLifetimeSeconds`) 안인지 봅니다(두 서버 시계 차이로 30초까지 더 받음). 한 번만 쓰게 하려고 쓴 입장권의 nonce를 서비스 DB(`used_tickets`)에 남깁니다. 다른 서비스용 입장권으로는 들어올 수 없습니다
+- 입장권 키: `login-api keygen`으로 한 쌍을 만듭니다. 서명 키는 로그인 API 서버만 갖고, 공개 키는 모든 게임 서버에 넣습니다. 키를 바꿀 때는 게임 서버에 새 공개 키와 옛 공개 키를 함께 넣고(`TICKET_PUBLIC_KEYS`는 쉼표로 여러 개), 로그인 API 서버의 서명 키를 바꾼 뒤, 옛 공개 키를 뺍니다
+- 서비스 이름: 소문자, 숫자, `-`만 씁니다(예: `marmalade-street`). 로그인 API 서버는 설정 `services`(또는 `LOGIN_SERVICES`)에 있는 서비스에만 입장권을 주고, 게임 서버(`SERVICE_NAME`)와 웹 페이지(빌드할 때 `SERVICE_NAME`)는 같은 이름을 씁니다
 - 게스트: 로그인 토큰이 유일한 열쇠라 쿠키를 지우면 그 계정에는 다시 들어올 수 없습니다
 - 게스트 허용: 로그인 API 서버 설정 `"auth": { "guest": { "enabled": false } }`로 끕니다(없으면 켜짐). 끄면 새 게스트 계정을 만들지 않고, 이미 있는 게스트 계정에도 입장권을 주지 않습니다. 그 계정은 구글과 연동하면 다시 들어옵니다. 웹 페이지는 `/auth/options`를 보고 게스트 버튼을 숨깁니다. dev는 켜고 스테이징은 끕니다
 - 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 로그인 API 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
 - 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트 계정을 연동하면 소셜 계정으로 바뀌고, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 쿠키는 그대로 씁니다
 - CSRF: 쿠키가 `SameSite=Strict`이고 POST는 JSON만 받으므로 다른 사이트에서 요청을 보낼 수 없습니다
-- 같은 계정은 한 번에 한 연결만 (`AccountInUse`). `TicketLogin`의 `replaceExisting`을 켜고 새 입장권으로 다시 보내면 기존 세션을 끝내고(그쪽은 `Kicked`) 들어갑니다. 웹 클라이언트는 예/아니오로 먼저 묻습니다. 닉네임은 한 번 정하면 바꾸지 않고, DB 전체에서 유일합니다
+- 같은 계정은 한 번에 한 연결만 (`AccountInUse`). `TicketLogin`의 `replaceExisting`을 켜고 새 입장권으로 다시 보내면 기존 세션을 끝내고(그쪽은 `Kicked`) 들어갑니다. 웹 클라이언트는 예/아니오로 먼저 묻습니다. 닉네임은 한 번 정하면 바꾸지 않고, 그 서비스 안에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
 - 페이지와 로그인 API 서버는 같은 출처여야 쿠키가 따라갑니다. 개발 중에는 Vite가 `/auth`를 로그인 API 서버로, `/ws`를 게임 서버로 넘기고, 스테이징에서는 웹 이미지의 Caddy가 같은 일을 합니다
 
@@ -109,7 +114,7 @@ const client = new EngineClient({ url: 'ws://127.0.0.1:12345', contentProtocolVe
 client.onEntered = (user) => console.log(`${user.nickname} 입장`);
 await client.connect();
 if (!(await auth.me())) await auth.loginAsGuest(); // 또는 auth.loginWithGoogle(idToken)
-const login = await client.loginWithTicket(await auth.ticket());
+const login = await client.loginWithTicket(await auth.ticket('my-game')); // 서비스 이름
 if (!login.nickname) await client.setNickname('셜록');
 ```
 
@@ -251,11 +256,11 @@ METAVERSE_CARTRIDGE=detective build/linux-debug/metaverse_server deploy/dev/serv
 - 콘텐츠 패킷 id는 `metaverse::firstContentPacketId`부터 씀. 엔진 패킷과 겹치지 않음
 - 프로토콜 버전은 엔진과 카트리지를 합친 값(`makeProtocolVersion`). 클라이언트도 같은 값을 써야 접속됨
 - 닉네임 규칙(`isValidNickname`): 1~12글자, 제어 문자 없음, 앞뒤 공백 없음
-- 계정 DB: 핸들러에서 `engine.getAccountDatabase().execute(job, callback)`을 씀. 계정 DB는 모든 게임이 같이 쓰므로 게임 데이터 테이블은 두지 않음 (게임 DB는 예정)
+- 서비스 DB: 핸들러에서 `engine.getDatabase().execute(job, callback)`을 씀. 이 서비스만 쓰는 DB라 게임 데이터 테이블도 여기에 둠(엔진 테이블 `players`, `used_tickets`와 이름이 겹치지 않게). 공용 계정 DB에는 닿지 않음
 
 ```cpp
-m_engine->getAccountDatabase().execute(
-    [id](pqxx::work &work) { return work.query_value<std::string>("SELECT options FROM accounts WHERE account_id = $1", pqxx::params{id}); },
+m_engine->getDatabase().execute(
+    [id](pqxx::work &work) { return work.query_value<std::string>("SELECT options FROM players WHERE account_id = $1", pqxx::params{id}); },
     [user](std::optional<std::string> options) { /* 네트워크 스레드. 실패하면 nullopt */ });
 ```
 
@@ -275,15 +280,18 @@ m_engine->getAccountDatabase().execute(
 - 카트리지 설정 `cartridge-config.jsonc`: 게임 DB 같은 콘텐츠 설정. 카트리지 폴더에 두고, 빌드하면 `cartridges/<이름>/`로 복사됨
 
 엔진 설정은 모든 항목에 기본값이 있어 바꿀 값만 적으면 되고, 모르는 키가 있으면 오타로 보고 시작하지 않습니다.
-카트리지와 계정 DB는 보통 파일에 적지 않고 환경 변수로 넘깁니다(아래 "실행 환경").
+카트리지, 서비스 DB, 서비스 이름, 입장권 공개 키는 보통 파일에 적지 않고 환경 변수로 넘깁니다(아래 "실행 환경").
 
 ```jsonc
 {
 	// 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/<이름>.so, 그 밖에는 이 파일 기준 경로
 	// 환경 변수 METAVERSE_CARTRIDGE가 있으면 그 값이 우선. 둘 다 없으면 시작하지 않음
 	"cartridge": "my-game",
-	// 계정 DB. 모든 게임이 같이 씀. 빼면 DB 없이 실행(로그인 불가). 환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
-	"database": { "account": "postgresql://<사용자>:<비밀번호>@127.0.0.1:5432/metaverse_account" },
+	// 서비스 DB. 이 서비스만 씀. 빼면 DB 없이 실행(로그인 불가). 환경 변수 SERVICE_DATABASE_URL이 있으면 그 값이 우선
+	"database": { "service": "postgresql://metaverse_service:<비밀번호>@127.0.0.1:5432/metaverse_service" },
+	// 이 서비스의 이름과 입장권 공개 키들(login-api keygen의 둘째 줄). 빼면 로그인을 받지 않음
+	// 환경 변수 SERVICE_NAME, TICKET_PUBLIC_KEYS(쉼표로 구분)가 있으면 그 값이 우선
+	"login": { "service": "my-game", "ticketKeys": ["<공개 키>"] },
 	// 연결 설정. 기본은 TCP, 포트 12345. 브라우저가 붙으려면 websocket
 	"network": { "transport": "websocket" },
 	// 빼면 콘솔에 info부터. "network"는 realtime-net, "app"은 엔진과 카트리지 로그
@@ -309,7 +317,9 @@ deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.
 | 게임 서버 | `cmake` 디버그 빌드 | 릴리스 이미지 (`docker/server.Dockerfile`) |
 | 로그인 API 서버 | `go build`로 `build/login-api/login-api`를 만들어 실행 | 이미지 (`docker/login-api.Dockerfile`, Go 빌드 단계 + distroless 실행 단계) |
 | 웹 페이지 | Vite 개발 서버 | 빌드한 파일 + Caddy (`docker/web.Dockerfile`, `docker/Caddyfile`) |
-| 계정 DB | `metaverse_account` / `metaverse`, `127.0.0.1:5432` | `metaverse_account` / `metaverse`, `127.0.0.1:5433` (Tailscale로 넘겨 다른 기기에서 봄) |
+| DB (postgres 하나) | `127.0.0.1:5432` | `127.0.0.1:5433` (Tailscale로 넘겨 다른 기기에서 봄) |
+| 계정 DB / 사용자 | `metaverse_account` / `metaverse` | 같음 |
+| 서비스 DB / 사용자 | `metaverse_service` / `metaverse_service` (계정 DB에는 접속 못 함) | 같음 |
 | 로그인 API 서버 주소, 쿠키 | `127.0.0.1:8080`, Secure 끔 | 컨테이너 안 `0.0.0.0:8080`, Secure 켬 (HTTPS) |
 
 두 `.env`는 같은 이름을 씁니다. 경로는 그 `.env`가 있는 폴더 기준입니다.
@@ -321,10 +331,13 @@ deploy/staging/   compose.yaml (전부)   server-config.jsonc  login-api-config.
 | `CARTRIDGE_CLIENT_SOURCE_DIR` | 웹 페이지에 붙일 클라이언트 카트리지 폴더 |
 | `CARTRIDGE_ASSETS_DIR` | 카트리지 리소스 폴더(맵, 캐릭터, 소리). 웹 페이지가 `/cartridge/assets/...`로 내보냄. 없으면 내보내지 않음 |
 | `GOOGLE_LOGIN_CLIENT_ID` | 구글 로그인 웹 클라이언트 ID (공개 값) |
+| `SERVICE_NAME` | 이 서비스의 이름 (소문자, 숫자, `-`). 로그인 API 서버, 게임 서버, 웹 페이지가 같이 씀 |
 | `ACCOUNT_DB_PASSWORD` | 계정 DB 비밀번호 |
+| `SERVICE_DB_PASSWORD` | 서비스 DB 비밀번호. 계정 DB와 다르게 둠 |
+| `TICKET_SIGNING_KEY`, `TICKET_PUBLIC_KEY` | 입장권 키 한 쌍 (`login-api keygen`). 서명 키는 비밀. dev는 비우면 `start.sh`가 실행할 때마다 만듦 |
 | `WEB_ADDRESS`, `WEB_PORT` | 웹 페이지를 열 주소와 포트 (dev 기본 127.0.0.1:5173, 스테이징 기본 127.0.0.1:8088) |
 
-`start.sh`와 스테이징 compose는 이 값으로 환경 변수 `METAVERSE_CARTRIDGE`, `ACCOUNT_DATABASE_URL`, `GOOGLE_LOGIN_CLIENT_ID`를 만들어 서버에 넘깁니다. 그래서 설정 파일에는 비밀 값이 들어가지 않습니다.
+`start.sh`와 스테이징 compose는 이 값으로 환경 변수를 만들어 서버에 넘깁니다. 로그인 API 서버에는 `ACCOUNT_DATABASE_URL`, `GOOGLE_LOGIN_CLIENT_ID`, `TICKET_SIGNING_KEY`, `LOGIN_SERVICES`, 게임 서버에는 `METAVERSE_CARTRIDGE`, `SERVICE_DATABASE_URL`, `SERVICE_NAME`, `TICKET_PUBLIC_KEYS`, 웹 페이지 빌드에는 `GOOGLE_LOGIN_CLIENT_ID`, `SERVICE_NAME`입니다. 그래서 설정 파일에는 비밀 값이 들어가지 않습니다.
 
 ### dev
 
@@ -364,17 +377,29 @@ tailscale serve --bg --tcp 5432 tcp://127.0.0.1:5432   # 예: Tailscale에 붙�
 tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433
 ```
 
-DB는 `metaverse_account`, 사용자는 `metaverse`, 비밀번호는 그 환경 `.env`의 `ACCOUNT_DB_PASSWORD`입니다.
+계정 DB는 `metaverse_account`(사용자 `metaverse`, 비밀번호 `.env`의 `ACCOUNT_DB_PASSWORD`), 서비스 DB는 `metaverse_service`(사용자 `metaverse_service`, 비밀번호 `SERVICE_DB_PASSWORD`)입니다. `metaverse`는 관리자라 두 DB 모두 볼 수 있습니다.
 
 ### DB 스키마
 
-두 DB 모두 처음 만들 때 `database/schema.sql`이 들어갑니다. 스키마를 바꾸면 `database/schema.sql`과 함께 `database/migrations/`에 이미 만든 DB용 SQL을 두고, 각 폴더에서 적용합니다.
+postgres 컨테이너를 처음 만들 때 계정 DB에 `database/account.sql`이 들어가고, `database/docker/002-service-database.sh`가 서비스 DB와 그 사용자를 만들어 `database/service.sql`을 넣습니다. 스키마를 바꾸면 그 파일과 함께 `database/migrations/`에 이미 만든 DB용 파일을 두고, 각 폴더에서 적용합니다. migrations 폴더는 컨테이너 안 `/migrations`에 있습니다.
 
 ```
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U metaverse -d metaverse_account < ../../database/migrations/<파일>.sql
+docker compose exec postgres psql -v ON_ERROR_STOP=1 -U metaverse -d metaverse_account -f /migrations/<파일>.sql
+docker compose exec postgres bash /migrations/<파일>.sh
 ```
 
-로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 브라우저마다 받은 로그인 토큰의 해시, `login_tickets`는 아직 쓰지 않은 입장권의 해시입니다.
+계정 DB: 로그인 방식은 `auth_providers`에 번호로 한 행씩 있고(0 게스트, 1 구글), `accounts`가 계정마다 (방식 번호, 그 방식의 사용자 id) 하나를 가집니다. 번호는 엔진 프로토콜의 `AuthProvider`와 같아야 합니다. `login_tokens`는 브라우저마다 받은 로그인 토큰의 해시입니다.
+
+서비스 DB: `players`는 이 서비스에 들어온 계정마다 한 행(닉네임, 옵션, 마지막 로그인), `used_tickets`는 이미 쓴 입장권의 nonce입니다. 계정 DB와는 외래 키 없이 `account_id`로만 이어집니다.
+
+#### 2026-12-11 서비스 DB 분리 (이미 띄운 dev, 스테이징 DB)
+
+계정 DB에 있던 닉네임과 옵션을 서비스 DB로 옮기고, 계정 DB의 `nickname`, `options`, `login_tickets`를 지웁니다.
+
+1. `.env`에 `SERVICE_NAME`, `SERVICE_DB_PASSWORD`, `TICKET_SIGNING_KEY`, `TICKET_PUBLIC_KEY`를 더합니다(`.env.example` 참고)
+2. `docker compose up -d postgres`로 postgres만 새 설정으로 다시 띄웁니다(데이터는 볼륨에 남음)
+3. `docker compose exec postgres bash /migrations/2026-12-11-service-database.sh`
+4. 스테이징은 `docker compose up -d --build`로 나머지를 다시 빌드해 띄웁니다. dev는 `start.sh`를 다시 실행합니다
 
 ## 받기
 
@@ -392,15 +417,17 @@ CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상(웹 클라이�
 export VCPKG_ROOT=<vcpkg 설치 경로>
 cmake --preset linux-debug -DMETAVERSE_CARTRIDGE=../my-game
 cmake --build --preset linux-debug
-METAVERSE_TEST_DATABASE_URL=postgresql://metaverse:<ACCOUNT_DB_PASSWORD>@127.0.0.1:5432/metaverse_account ctest --test-dir build/linux-debug
-cd apps/login-api && go vet ./... && METAVERSE_TEST_DATABASE_URL=... go test ./...
+METAVERSE_TEST_SERVICE_DATABASE_URL=postgresql://metaverse_service:<SERVICE_DB_PASSWORD>@127.0.0.1:5432/metaverse_service ctest --test-dir build/linux-debug
+cd apps/login-api && go vet ./... && METAVERSE_TEST_ACCOUNT_DATABASE_URL=postgresql://metaverse:<ACCOUNT_DB_PASSWORD>@127.0.0.1:5432/metaverse_account go test ./...
 # 로그인 API 서버만 띄우기 (설정 파일을 빼면 deploy/dev/login-api-config.jsonc)
-cd apps/login-api && ACCOUNT_DATABASE_URL=... go run . ../../deploy/dev/login-api-config.jsonc
+cd apps/login-api && eval "$(go run . keygen)" && TICKET_SIGNING_KEY=$TICKET_SIGNING_KEY LOGIN_SERVICES=my-game ACCOUNT_DATABASE_URL=... go run . ../../deploy/dev/login-api-config.jsonc
 ```
 
-`METAVERSE_TEST_DATABASE_URL`이 없으면 DB 테스트는 건너뜁니다. 로그인 API 서버 테스트는 그 DB에 시험용 계정을 만들고, 실제 서버와 같은 기한(30일, 1년)으로 기한이 지난 로그인 토큰을 지웁니다. 개발 DB를 건드리기 싫으면 `database/schema.sql`을 넣은 빈 PostgreSQL을 따로 띄워 가리킵니다.
+DB URL이 없으면 DB 테스트는 건너뜁니다. 게임 서버 테스트는 서비스 DB에 시험용 플레이어를 만들고, 로그인 API 서버 테스트는 계정 DB에 시험용 계정을 만들고 실제 서버와 같은 기한(30일, 1년)으로 기한이 지난 로그인 토큰을 지웁니다. 개발 DB를 건드리기 싫으면 `database/service.sql`, `database/account.sql`을 넣은 빈 PostgreSQL을 따로 띄워 가리킵니다.
 
-로그인 API 서버(`apps/login-api/`)는 Go 모듈 하나입니다. `main.go`(설정, 실행), `internal/api`(HTTP 처리), `internal/accounts`(계정 DB 작업), `internal/google`(구글 ID 토큰 검증)은 로그인 전용이고, `internal/config`(JSONC 설정, 환경 변수)와 `internal/pgdb`(PostgreSQL 접속 풀, 트랜잭션)는 로그인에 묶이지 않아 나중에 다른 Go 서비스(예: WebTransport 게이트웨이)와 같이 쓸 곳으로 옮길 수 있게 나눠 두었습니다.
+입장권 형식이 C++과 Go에서 같은지는 두 쪽 테스트가 같은 골든 입장권으로 확인합니다(`apps/game-server/tests/TicketTests.cpp`, `apps/login-api/internal/ticket/ticket_test.go`). 형식을 바꾸면 둘 다 바꿉니다.
+
+로그인 API 서버(`apps/login-api/`)는 Go 모듈 하나입니다. `main.go`(설정, 실행), `internal/api`(HTTP 처리), `internal/accounts`(계정 DB 작업), `internal/ticket`(입장권 서명), `internal/google`(구글 ID 토큰 검증)은 로그인 전용이고, `internal/config`(JSONC 설정, 환경 변수)와 `internal/pgdb`(PostgreSQL 접속 풀, 트랜잭션)는 로그인에 묶이지 않아 나중에 다른 Go 서비스(예: WebTransport 게이트웨이)와 같이 쓸 곳으로 옮길 수 있게 나눠 두었습니다.
 
 ## 기술
 

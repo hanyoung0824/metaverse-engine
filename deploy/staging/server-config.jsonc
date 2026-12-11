@@ -1,5 +1,6 @@
 // 스테이징 게임 서버(엔진) 설정. 컨테이너 안 /app/config/server-config.jsonc로 들어감
-// 카트리지(METAVERSE_CARTRIDGE)와 계정 DB(ACCOUNT_DATABASE_URL)는 compose.yaml이 .env 값으로 환경 변수를 만들어 넘김
+// 카트리지(METAVERSE_CARTRIDGE), 서비스 DB(SERVICE_DATABASE_URL), 서비스 이름(SERVICE_NAME), 입장권 공개 키(TICKET_PUBLIC_KEYS)는
+// compose.yaml이 .env 값으로 환경 변수를 만들어 넘김
 // 게임 서버는 Caddy(web) 뒤에만 있고 포트를 밖에 열지 않으므로 Caddy가 넣는 X-Real-IP를 믿음
 // 정상 접속자는 입장권을 받은 뒤 접속하므로 로그인이 1초 안에 끝남. 로그인하지 않고 자리를 차지하는 연결을 빨리 정리함
 {

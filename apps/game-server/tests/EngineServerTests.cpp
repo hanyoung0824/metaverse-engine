@@ -1,7 +1,8 @@
 // 엔진 서버를 띄우고 realtime-net 클라이언트 프로세스로 입장권 로그인, 닉네임 설정, 로그아웃, 서버 종료를 확인함
-// 입장권은 로그인 API 서버 대신 DB에 바로 만듦. 계정은 DB에 있으므로 METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+// 입장권은 로그인 API 서버 대신 테스트 키로 서명해 만듦. 플레이어는 서비스 DB(database/service.sql)에 있으므로
+// METAVERSE_TEST_SERVICE_DATABASE_URL이 없으면 건너뜀
 
-#include "Accounts.hpp"
+#include "Ticket.hpp"
 #include "metaverse/protocol/EnginePackets.hpp"
 #include "metaverse/server/Cartridge.hpp"
 #include "metaverse/server/EngineServer.hpp"
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <random>
 #include <sstream>
@@ -380,51 +382,65 @@ namespace
         return std::to_string(100000 + random() % 900000);
     }
 
-    // 로그인 API 서버가 하는 일을 대신함. 계정을 만들고 그 계정의 입장권을 줌
+    // 입장권 서명 키와 그 공개 키(테스트용). 로그인 API 서버의 TICKET_SIGNING_KEY와 게임 서버의 TICKET_PUBLIC_KEYS
+    const std::string signingKey = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk";
+    constexpr const char *service = "engine-test";
+
+    // 로그인 API 서버가 하는 일을 대신함. 계정 id를 정하고 그 계정의 입장권을 서명해 줌
+    // 서비스 DB에 지난 실행의 플레이어가 남아 있으므로 계정 id는 실행마다 다르게 고름
     class Tickets
     {
     public:
-        explicit Tickets(const std::string &url) : m_connection(url) {}
+        Tickets()
+            : m_nextUserId(static_cast<metaverse::UserId>(
+                               std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1)) *
+                           16)
+        {
+        }
 
         metaverse::UserId newGuest()
         {
-            return newAccount(metaverse::AuthProvider::Guest, "engine-test-" + std::to_string(++m_count));
+            m_providers[++m_nextUserId] = metaverse::AuthProvider::Guest;
+            return m_nextUserId;
         }
 
-        metaverse::UserId newGoogle(const std::string &subject)
+        metaverse::UserId newGoogle()
         {
-            return newAccount(metaverse::AuthProvider::Google, subject);
+            m_providers[++m_nextUserId] = metaverse::AuthProvider::Google;
+            return m_nextUserId;
         }
 
-        // 로그인 API 서버의 issueTicket과 같음. 입장권 값은 아무 문자열이어도 되고 DB에는 해시만 둠
-        std::string issue(metaverse::UserId userId, std::chrono::seconds lifetime = std::chrono::seconds(60))
+        // 로그인 API 서버의 /auth/ticket과 같음. nonce는 입장권마다 다름
+        std::string issue(metaverse::UserId userId, std::chrono::seconds lifetime = std::chrono::seconds(60),
+                          const std::string &forService = service, const std::string &key = signingKey)
         {
-            const std::string ticket = "ticket-" + std::to_string(userId) + '-' + std::to_string(++m_count) + '-' +
-                                       std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-            pqxx::work work(m_connection);
-            work.exec(
-                "INSERT INTO login_tickets (ticket_hash, account_id, expires_at) "
-                "VALUES ($1, $2, now() + make_interval(secs => $3))",
-                pqxx::params{metaverse::accounts::hashToken(ticket), userId, static_cast<double>(lifetime.count())});
-            work.commit();
-            return ticket;
+            metaverse::tickets::Ticket ticket;
+            ticket.provider = m_providers[userId];
+            ticket.userId = userId;
+            ticket.expiresAt =
+                std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch() +
+                                                                 lifetime)
+                    .count();
+            ticket.service = forService;
+            const auto counter = ++m_count;
+
+            for (std::size_t i = 0; i < ticket.nonce.size(); ++i)
+            {
+                ticket.nonce[i] = static_cast<std::uint8_t>((i < 8 ? m_nextUserId : counter) >> (i % 8 * 8));
+            }
+
+            return metaverse::tickets::sign(key, ticket).value_or("");
+        }
+
+        static std::string publicKey()
+        {
+            return metaverse::tickets::publicKeyOf(signingKey).value_or("");
         }
 
     private:
-        metaverse::UserId newAccount(metaverse::AuthProvider provider, const std::string &subject)
-        {
-            pqxx::work work(m_connection);
-            const auto userId = work.query_value<metaverse::UserId>(
-                "INSERT INTO accounts (provider, subject) VALUES ($1, $2) RETURNING account_id",
-                pqxx::params{static_cast<std::int16_t>(provider),
-                             subject + '-' +
-                                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())});
-            work.commit();
-            return userId;
-        }
-
-        pqxx::connection m_connection;
-        int m_count = 0;
+        metaverse::UserId m_nextUserId;
+        std::map<metaverse::UserId, metaverse::AuthProvider> m_providers;
+        std::uint64_t m_count = 0;
     };
 
     int runClientProcess(int argc, char *argv[])
@@ -443,11 +459,11 @@ int main(int argc, char *argv[])
         return runClientProcess(argc, argv);
     }
 
-    const char *databaseUrl = std::getenv("METAVERSE_TEST_DATABASE_URL");
+    const char *databaseUrl = std::getenv("METAVERSE_TEST_SERVICE_DATABASE_URL");
 
     if (!databaseUrl || !*databaseUrl)
     {
-        std::cout << "skipped: METAVERSE_TEST_DATABASE_URL is not set\n";
+        std::cout << "skipped: METAVERSE_TEST_SERVICE_DATABASE_URL is not set\n";
         return 77;
     }
 
@@ -455,13 +471,16 @@ int main(int argc, char *argv[])
     const std::string serverConfig = writeServerConfig().string();
     const std::string clientConfig = writeClientConfig().string();
     const std::string suffix = uniqueSuffix();
-    Tickets tickets(databaseUrl);
+    Tickets tickets;
 
     auto ownedCartridge = std::make_unique<TestCartridge>();
     TestCartridge &cartridge = *ownedCartridge;
     metaverse::EngineServer server(serverConfig, std::move(ownedCartridge));
     CHECK(cartridge.waitFor("loaded"));
-    CHECK(server.startAccountDatabase(databaseUrl));
+    CHECK(!server.setLogin("Bad_Name", {Tickets::publicKey()}));
+    CHECK(!server.setLogin(service, {"not-a-key"}));
+    CHECK(server.setLogin(service, {Tickets::publicKey()}));
+    CHECK(server.startDatabase(databaseUrl));
     std::thread serverThread([&] { server.run(); });
 
     // 새 게스트: 닉네임 없이 로그인함. 닉네임을 정하면 입장
@@ -478,14 +497,17 @@ int main(int argc, char *argv[])
     CHECK(cartridge.waitFor("entered " + holmes + " users=1"));
     CHECK(cartridge.waitFor("left " + holmes + " loggedOut users=0"));
 
-    // 입장권은 한 번만, 기한 안에만, 아는 것만 쓸 수 있음
-    CHECK(loginOf(runClient(exe, clientConfig, {"ticket=" + firstTicket})).result ==
-          code(metaverse::LoginResult::InvalidTicket));
-    CHECK(
-        loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(holmesId, std::chrono::seconds(0))})).result ==
-        code(metaverse::LoginResult::InvalidTicket));
-    CHECK(loginOf(runClient(exe, clientConfig, {"ticket=unknown"})).result ==
-          code(metaverse::LoginResult::InvalidTicket));
+    // 입장권은 한 번만, 기한 안에만, 이 서비스용으로 이 서버가 아는 키로 서명한 것만 쓸 수 있음
+    const auto rejected = [&](const std::string &ticket) {
+        return loginOf(runClient(exe, clientConfig, {"ticket=" + ticket})).result ==
+               code(metaverse::LoginResult::InvalidTicket);
+    };
+    CHECK(rejected(firstTicket));
+    CHECK(rejected(tickets.issue(holmesId, std::chrono::seconds(-60))));
+    CHECK(rejected(tickets.issue(holmesId, std::chrono::seconds(60), "other-game")));
+    CHECK(rejected(tickets.issue(holmesId, std::chrono::seconds(60), service,
+                                 "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc")));
+    CHECK(rejected("unknown"));
 
     // 새 입장권으로 다시: 같은 계정, 정해 둔 닉네임으로 바로 입장. 서버가 멈출 때까지 남음
     std::vector<std::string> holmesStay;
@@ -517,7 +539,7 @@ int main(int argc, char *argv[])
                     "nick") == std::vector<int>{code(metaverse::SetNicknameResult::NicknameTaken)});
 
     // 소셜 계정은 로그인 방식을 알려 줌
-    const metaverse::UserId googleId = tickets.newGoogle("engine-google-" + suffix);
+    const metaverse::UserId googleId = tickets.newGoogle();
     const Login googleLogin = loginOf(runClient(exe, clientConfig, {"ticket=" + tickets.issue(googleId)}));
     CHECK(googleLogin.userId == std::to_string(googleId));
     CHECK(googleLogin.provider == code(metaverse::AuthProvider::Google));

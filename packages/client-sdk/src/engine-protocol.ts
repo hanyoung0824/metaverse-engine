@@ -28,7 +28,7 @@ export enum EnginePacketId {
 export const firstContentPacketId = 64;
 
 // 엔진 패킷 형식이나 의미를 바꾸면 서버와 함께 올림
-export const engineProtocolVersion = 6;
+export const engineProtocolVersion = 7;
 
 // 서버에 보내는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
 export function makeProtocolVersion(contentProtocolVersion: number): number {
@@ -56,15 +56,15 @@ export function isSocialProvider(provider: AuthProvider): boolean {
     return provider === AuthProvider.Google;
 }
 
-// 입장권: 로그인 API 서버가 주는 일회용 비밀 값. 잠깐(기본 1분)만 쓸 수 있음
-export const maxTicketBytes = 64;
+// 입장권: 로그인 API 서버가 주는, 서비스 하나용 일회용 값(서명한 base64url). 잠깐(기본 1분)만 쓸 수 있음
+export const maxTicketBytes = 256;
 
 export enum LoginResult {
     Ok = 0,
-    InvalidTicket = 1, // 모르는 입장권이거나 이미 썼거나 기한이 지남
+    InvalidTicket = 1, // 서명이 틀렸거나, 다른 서비스용이거나, 이미 썼거나, 기한이 지남
     AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
     AccountInUse = 3, // 같은 계정이 다른 연결로 접속해 있음
-    Unavailable = 4, // DB가 없거나 잠시 쓸 수 없음
+    Unavailable = 4, // 서비스 DB나 입장권 키가 없거나 잠시 쓸 수 없음
 }
 
 export enum SetNicknameResult {

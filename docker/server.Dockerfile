@@ -8,7 +8,7 @@
 # 빌드 컨텍스트는 이 저장소, 카트리지 폴더는 이름 붙은 컨텍스트 "cartridge"로 넘김
 #   docker build -f docker/server.Dockerfile --build-context cartridge=../my-game -t metaverse-server .
 # 실행: 엔진 설정을 /app/config/server-config.jsonc에 넣고, 카트리지 이름은 환경 변수 METAVERSE_CARTRIDGE,
-#   계정 DB는 환경 변수 ACCOUNT_DATABASE_URL로 넘김
+#   서비스 DB는 SERVICE_DATABASE_URL, 서비스 이름은 SERVICE_NAME, 입장권 공개 키는 TICKET_PUBLIC_KEYS로 넘김
 
 FROM ubuntu:26.04 AS engine-build
 

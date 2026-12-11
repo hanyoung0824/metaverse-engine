@@ -1,12 +1,13 @@
-// Package accounts는 계정 DB(database/schema.sql의 accounts, login_tokens, login_tickets) 작업
+// Package accounts는 공용 계정 DB(database/account.sql의 accounts, login_tokens) 작업
+// 계정 DB는 모든 서비스(게임)가 같이 씀. 닉네임 같은 서비스별 정보는 각 서비스 DB(database/service.sql)에 있음
 //
 // 계정 하나에 로그인 수단 하나: (provider, subject)
 //
 //	게스트: (Guest, 처음 준 로그인 토큰의 SHA-256)
 //	구글: (Google, 구글 sub)
 //
-// 로그인 토큰과 입장권은 해시만 저장하므로 DB가 새어도 그것으로 들어올 수 없음
-// 게임 서버(C++)는 입장권을 쓰는 쪽만 가짐(apps/game-server/src/Accounts.cpp의 redeemTicket)
+// 로그인 토큰은 해시만 저장하므로 DB가 새어도 그것으로 들어올 수 없음
+// 게임 서버 입장권은 DB에 두지 않고 서명함(internal/ticket)
 package accounts
 
 import (
@@ -36,11 +37,10 @@ func IsSocial(provider Provider) bool {
 }
 
 // Account는 API가 돌려주는 계정. JSON 모양은 클라이언트(packages/client-sdk/src/auth.ts)와 맞춤
+// 닉네임은 서비스마다 달라서 여기 없음. 게임 서버가 로그인할 때 알려 줌
 type Account struct {
 	UserID   int64    `json:"userId,string"` // JSON에서는 문자열(bigint가 JS number를 넘을 수 있음)
 	Provider Provider `json:"provider"`
-	// 아직 정하지 않았으면 빈 문자열
-	Nickname string `json:"nickname"`
 }
 
 // TokenLimits는 로그인 토큰을 쓸 수 있는 기간
@@ -53,14 +53,14 @@ type TokenLimits struct {
 // DefaultTokenLimits: 30일 안 쓰면, 또는 만든 지 1년이 지나면 끝남
 var DefaultTokenLimits = TokenLimits{IdleSeconds: 30 * 24 * 60 * 60, LifetimeSeconds: 365 * 24 * 60 * 60}
 
-// MakeToken은 새 로그인 토큰, 입장권(무작위 32바이트, base64url)
+// MakeToken은 새 로그인 토큰(무작위 32바이트, base64url)
 func MakeToken() string {
 	bytes := make([]byte, 32)
 	_, _ = rand.Read(bytes) // crypto/rand.Read는 실패하지 않음
 	return base64.RawURLEncoding.EncodeToString(bytes)
 }
 
-// HashToken은 DB에 저장하는 해시(SHA-256, 16진수). 게임 서버의 hashToken과 같음
+// HashToken은 DB에 저장하는 해시(SHA-256, 16진수)
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
@@ -113,7 +113,7 @@ func CreateGuest(ctx context.Context, tx pgx.Tx) (Account, string, error) {
 func LoginSocial(ctx context.Context, tx pgx.Tx, provider Provider, subject string) (Account, error) {
 	account, err := scanAccount(tx.QueryRow(ctx,
 		"UPDATE accounts SET last_login = now() WHERE provider = $1 AND subject = $2 "+
-			"RETURNING account_id, provider, coalesce(nickname, '')",
+			"RETURNING account_id, provider",
 		provider, subject))
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -130,7 +130,7 @@ func FindByToken(ctx context.Context, tx pgx.Tx, token string, limits TokenLimit
 		"WITH used AS (UPDATE login_tokens SET last_used = now() WHERE token_hash = $1 "+
 			"AND last_used > now() - make_interval(secs => $2) AND created_at > now() - make_interval(secs => $3) "+
 			"RETURNING account_id) "+
-			"SELECT accounts.account_id, provider, coalesce(nickname, '') "+
+			"SELECT accounts.account_id, provider "+
 			"FROM accounts JOIN used ON accounts.account_id = used.account_id",
 		HashToken(token), float64(limits.IdleSeconds), float64(limits.LifetimeSeconds)))
 
@@ -190,23 +190,10 @@ func ConvertGuest(ctx context.Context, tx pgx.Tx, userID int64, provider Provide
 	return Converted, nil
 }
 
-// IssueTicket은 이 계정의 게임 서버 입장권. 기한이 지난 입장권은 이때 지움
-func IssueTicket(ctx context.Context, tx pgx.Tx, userID int64, lifetimeSeconds int64) (string, error) {
-	if _, err := tx.Exec(ctx, "DELETE FROM login_tickets WHERE expires_at < now()"); err != nil {
-		return "", err
-	}
-
-	ticket := MakeToken()
-	_, err := tx.Exec(ctx,
-		"INSERT INTO login_tickets (ticket_hash, account_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))",
-		HashToken(ticket), userID, float64(lifetimeSeconds))
-	return ticket, err
-}
-
 func scanAccount(row pgx.Row) (Account, error) {
 	var account Account
 
-	if err := row.Scan(&account.UserID, &account.Provider, &account.Nickname); err != nil {
+	if err := row.Scan(&account.UserID, &account.Provider); err != nil {
 		return Account{}, err
 	}
 

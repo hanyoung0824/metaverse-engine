@@ -1,5 +1,5 @@
 // DB 스레드와 콜백 전달을 실제 PostgreSQL로 확인함
-// METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀 (개발용 DB: deploy/dev/start.sh 또는 deploy/dev에서 docker compose up -d)
+// METAVERSE_TEST_SERVICE_DATABASE_URL(서비스 DB, database/service.sql)이 없으면 건너뜀 (개발용 DB: deploy/dev/start.sh 또는 deploy/dev에서 docker compose up -d)
 
 #include "metaverse/server/Database.hpp"
 
@@ -118,27 +118,32 @@ namespace
         CHECK(calledOnTestThread);
     }
 
-    void accountRoundTrip(const std::string &url)
+    // 이번 실행에서만 쓰는 계정 id. 서비스 DB에 지난 실행의 행이 남아 있을 수 있음
+    long long uniqueAccountId()
+    {
+        return std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1) * 16 + 1;
+    }
+
+    void playerRoundTrip(const std::string &url)
     {
         CallbackQueue callbacks;
         metaverse::Database database(callbacks.poster());
         CHECK(database.start(url));
 
-        const std::string subject =
-            "dbtest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        const long long accountId = uniqueAccountId();
         std::optional<bool> inserted;
         std::optional<std::optional<long long>> found;
 
         database.execute(
-            [subject](pqxx::work &work) {
-                work.exec("INSERT INTO accounts (provider, subject) VALUES (1, $1)", pqxx::params{subject});
+            [accountId](pqxx::work &work) {
+                work.exec("INSERT INTO players (account_id) VALUES ($1)", pqxx::params{accountId});
             },
             [&](bool succeeded) { inserted = succeeded; });
 
         database.execute(
-            [subject](pqxx::work &work) {
-                return work.query_value<long long>(
-                    "SELECT account_id FROM accounts WHERE provider = 1 AND subject = $1", pqxx::params{subject});
+            [accountId](pqxx::work &work) {
+                return work.query_value<long long>("SELECT account_id FROM players WHERE account_id = $1",
+                                                   pqxx::params{accountId});
             },
             [&](std::optional<long long> id) { found = id; });
 
@@ -148,10 +153,10 @@ namespace
 
         std::optional<std::optional<long long>> remaining;
         database.execute(
-            [subject](pqxx::work &work) {
-                work.exec("DELETE FROM accounts WHERE subject = $1", pqxx::params{subject});
-                return work.query_value<long long>("SELECT count(*) FROM accounts WHERE subject = $1",
-                                                   pqxx::params{subject});
+            [accountId](pqxx::work &work) {
+                work.exec("DELETE FROM players WHERE account_id = $1", pqxx::params{accountId});
+                return work.query_value<long long>("SELECT count(*) FROM players WHERE account_id = $1",
+                                                   pqxx::params{accountId});
             },
             [&](std::optional<long long> count) { remaining = count; });
 
@@ -159,25 +164,25 @@ namespace
         CHECK(*remaining == 0LL);
     }
 
-    // 모르는 로그인 방식, 같은 (방식, subject)로 두 계정은 DB가 막음
-    void identityRules(const std::string &url)
+    // 같은 계정은 한 행, 닉네임은 서비스 안에서 유일함. DB가 막음
+    void playerRules(const std::string &url)
     {
         CallbackQueue callbacks;
         metaverse::Database database(callbacks.poster());
         CHECK(database.start(url));
 
-        const std::string subject =
-            "rules-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        const long long first = uniqueAccountId();
+        const std::string nickname = "r" + std::to_string(first % 100000000);
         std::optional<std::vector<bool>> accepted;
 
         database.execute(
-            [subject](pqxx::work &work) {
-                const auto tryInsert = [&](int provider) {
+            [first, nickname](pqxx::work &work) {
+                const auto tryInsert = [&](long long accountId, const std::string &name) {
                     try
                     {
                         pqxx::subtransaction attempt(work);
-                        attempt.exec("INSERT INTO accounts (provider, subject) VALUES ($1, $2)",
-                                     pqxx::params{provider, subject});
+                        attempt.exec("INSERT INTO players (account_id, nickname) VALUES ($1, $2)",
+                                     pqxx::params{accountId, name});
                         attempt.commit();
                         return true;
                     }
@@ -187,14 +192,15 @@ namespace
                     }
                 };
 
-                std::vector<bool> results{tryInsert(1), tryInsert(1), tryInsert(0), tryInsert(99)};
-                work.exec("DELETE FROM accounts WHERE subject = $1", pqxx::params{subject});
+                std::vector<bool> results{tryInsert(first, nickname), tryInsert(first, nickname + "x"),
+                                          tryInsert(first + 1, nickname), tryInsert(first + 1, nickname + "y")};
+                work.exec("DELETE FROM players WHERE account_id IN ($1, $2)", pqxx::params{first, first + 1});
                 return results;
             },
             [&](std::optional<std::vector<bool>> results) { accepted = results.value_or(std::vector<bool>{}); });
 
         CHECK(callbacks.pumpUntil([&] { return accepted.has_value(); }));
-        CHECK((*accepted == std::vector<bool>{true, false, true, false}));
+        CHECK((*accepted == std::vector<bool>{true, false, false, true}));
     }
 
     void failedJobDoesNotStopQueue(const std::string &url)
@@ -280,18 +286,18 @@ namespace
 
 int main()
 {
-    const char *url = std::getenv("METAVERSE_TEST_DATABASE_URL");
+    const char *url = std::getenv("METAVERSE_TEST_SERVICE_DATABASE_URL");
 
     if (!url || !*url)
     {
-        std::cout << "skipped: METAVERSE_TEST_DATABASE_URL is not set\n";
+        std::cout << "skipped: METAVERSE_TEST_SERVICE_DATABASE_URL is not set\n";
         return exitSkipped;
     }
 
     startFailsWithBadUrl();
     valueAndOrder(url);
-    accountRoundTrip(url);
-    identityRules(url);
+    playerRoundTrip(url);
+    playerRules(url);
     failedJobDoesNotStopQueue(url);
     reconnectsAfterConnectionLoss(url);
     stopRunsRemainingJobs(url);

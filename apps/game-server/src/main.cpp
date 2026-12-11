@@ -4,9 +4,13 @@
 // 엔진 설정 파일의 최상위 항목 (모르는 키가 있으면 오타로 보고 시작하지 않음)
 //   "cartridge": 불러올 카트리지. 이름이면 실행 파일 옆의 cartridges/<이름>/, 그 밖에는 설정 파일 기준 경로
 //                환경 변수 METAVERSE_CARTRIDGE가 있으면 그 값이 우선
-//   "database": { "account": ... } 계정 DB 접속 문자열. 모든 게임이 같이 쓰는 계정 DB(metaverse_account)
-//               환경 변수 ACCOUNT_DATABASE_URL이 있으면 그 값이 우선
+//   "database": { "service": ... } 서비스 DB 접속 문자열. 이 서비스만 쓰는 DB(database/service.sql)
+//               환경 변수 SERVICE_DATABASE_URL이 있으면 그 값이 우선
 //               운영 서버처럼 비밀번호를 파일에 남기면 안 될 때는 환경 변수를 씀
+//   "login": { "service": "marmalade-street", "ticketKeys": ["<공개 키>"] }
+//               이 서비스의 이름(로그인 API 서버 설정 services 중 하나)과 입장권 공개 키들(login-api keygen의 둘째 줄)
+//               환경 변수 SERVICE_NAME, TICKET_PUBLIC_KEYS(쉼표로 구분)가 있으면 그 값이 우선
+//   DB나 login이 없으면 로그인을 받지 않고 실행함
 //   "network", "log": realtime-net이 읽음
 //
 // 카트리지 설정은 카트리지 라이브러리 옆의 cartridge-config.jsonc(없으면 빈 객체)를 읽어 카트리지에 넘김
@@ -23,7 +27,9 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -32,8 +38,41 @@ namespace
         std::filesystem::path cartridgePath;
         nlohmann::json cartridgeConfig = nlohmann::json::object();
         // 비어 있으면 DB 없이 실행 (로그인 불가)
-        std::string accountDatabaseUrl;
+        std::string serviceDatabaseUrl;
+        // 비어 있으면 로그인 불가
+        std::string service;
+        std::vector<std::string> ticketKeys;
     };
+
+    // 쉼표로 나누고 앞뒤 공백을 뺌. 빈 칸은 버림
+    std::vector<std::string> splitList(std::string_view text)
+    {
+        std::vector<std::string> items;
+
+        while (!text.empty())
+        {
+            const std::size_t comma = text.find(',');
+            std::string_view item = text.substr(0, comma);
+            text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+
+            while (!item.empty() && (item.front() == ' ' || item.front() == '\t'))
+            {
+                item.remove_prefix(1);
+            }
+
+            while (!item.empty() && (item.back() == ' ' || item.back() == '\t'))
+            {
+                item.remove_suffix(1);
+            }
+
+            if (!item.empty())
+            {
+                items.emplace_back(item);
+            }
+        }
+
+        return items;
+    }
 
     // 틀린 항목이 있으면 이유를 출력하고 nullopt
     std::optional<EngineSettings> readEngineSettings(const std::filesystem::path &configPath)
@@ -58,7 +97,7 @@ namespace
 
         for (const auto &[key, value] : config.items())
         {
-            if (key != "cartridge" && key != "database" && key != "network" && key != "log")
+            if (key != "cartridge" && key != "database" && key != "login" && key != "network" && key != "log")
             {
                 std::cerr << "config: unknown key \"" << key << "\"\n";
                 return std::nullopt;
@@ -119,24 +158,71 @@ namespace
 
         if (database != config.end())
         {
-            const auto account = database->is_object() ? database->find("account") : database->end();
+            const auto service = database->is_object() ? database->find("service") : database->end();
 
-            if (!database->is_object() || database->size() != (account == database->end() ? 0u : 1u) ||
-                (account != database->end() && !account->is_string()))
+            if (!database->is_object() || database->size() != (service == database->end() ? 0u : 1u) ||
+                (service != database->end() && !service->is_string()))
             {
-                std::cerr << "config: \"database\" must look like { \"account\": \"postgresql://...\" }\n";
+                std::cerr << "config: \"database\" must look like { \"service\": \"postgresql://...\" }\n";
                 return std::nullopt;
             }
 
-            if (account != database->end())
+            if (service != database->end())
             {
-                settings.accountDatabaseUrl = account->get<std::string>();
+                settings.serviceDatabaseUrl = service->get<std::string>();
             }
         }
 
-        if (const char *url = std::getenv("ACCOUNT_DATABASE_URL"); url && *url)
+        if (const char *url = std::getenv("SERVICE_DATABASE_URL"); url && *url)
         {
-            settings.accountDatabaseUrl = url;
+            settings.serviceDatabaseUrl = url;
+        }
+
+        if (const auto login = config.find("login"); login != config.end())
+        {
+            const char *shape = "config: \"login\" must look like { \"service\": \"name\", \"ticketKeys\": [\"...\"] }\n";
+
+            if (!login->is_object())
+            {
+                std::cerr << shape;
+                return std::nullopt;
+            }
+
+            for (const auto &[key, value] : login->items())
+            {
+                if (key == "service" && value.is_string())
+                {
+                    settings.service = value.get<std::string>();
+                }
+                else if (key == "ticketKeys" && value.is_array())
+                {
+                    for (const auto &item : value)
+                    {
+                        if (!item.is_string())
+                        {
+                            std::cerr << shape;
+                            return std::nullopt;
+                        }
+
+                        settings.ticketKeys.push_back(item.get<std::string>());
+                    }
+                }
+                else
+                {
+                    std::cerr << shape;
+                    return std::nullopt;
+                }
+            }
+        }
+
+        if (const char *name = std::getenv("SERVICE_NAME"); name && *name)
+        {
+            settings.service = name;
+        }
+
+        if (const char *keys = std::getenv("TICKET_PUBLIC_KEYS"); keys && *keys)
+        {
+            settings.ticketKeys = splitList(keys);
         }
 
         return settings;
@@ -174,16 +260,30 @@ int main(int argc, char *argv[])
 
     metaverse::EngineServer server(configPath.string(), std::move(cartridge), settings->cartridgeConfig);
 
-    if (!settings->accountDatabaseUrl.empty())
+    if (!settings->service.empty() || !settings->ticketKeys.empty())
     {
-        if (!server.startAccountDatabase(settings->accountDatabaseUrl))
+        if (settings->service.empty() || settings->ticketKeys.empty())
+        {
+            std::cerr << "config: login needs both a service name and ticket public keys\n";
+            return 1;
+        }
+
+        if (!server.setLogin(settings->service, settings->ticketKeys))
+        {
+            return 1;
+        }
+    }
+
+    if (!settings->serviceDatabaseUrl.empty())
+    {
+        if (!server.startDatabase(settings->serviceDatabaseUrl))
         {
             return 1;
         }
     }
     else
     {
-        std::cerr << "No account database configured, running without login\n";
+        std::cerr << "No service database configured, running without login\n";
     }
 
     return server.run();

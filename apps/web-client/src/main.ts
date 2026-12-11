@@ -18,6 +18,8 @@ import cartridge from '@cartridge';
 // /ws를 게임 서버로, /auth를 로그인 API 서버로 넘겨 줌
 const serverUrl = __SERVER_URL__ || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 const googleClientId = __GOOGLE_CLIENT_ID__;
+// 이 페이지가 붙는 서비스. 로그인 API 서버가 이 서비스용 입장권을 줌
+const serviceName = __SERVICE_NAME__;
 
 function element<T extends HTMLElement>(id: string): T {
     return document.getElementById(id) as T;
@@ -58,6 +60,7 @@ const authMessages: Partial<Record<AuthErrorCode, string>> = {
     NotGuest: '이미 연동한 계정이에요.',
     AccountInUse: '그 구글 계정으로 이미 만든 계정이 있어요.',
     GuestLoginDisabled: '이 서버는 게스트로 들어올 수 없어요. 구글 계정과 연동하면 이 계정으로 들어올 수 있어요.',
+    UnknownService: '로그인 서버가 이 게임을 몰라요. 관리자에게 알려 주세요.',
     NetworkError: '로그인 서버에 접속하지 못했어요.',
 };
 
@@ -160,9 +163,9 @@ async function startLogin(): Promise<void> {
 }
 
 function showSaved(account: AuthAccount): void {
+    // 닉네임은 게임(서비스)마다 달라 게임 서버에 들어간 뒤에 알 수 있음
     const isGuest = account.provider === AuthProvider.Guest;
-    const name = account.nickname || '닉네임 없음';
-    savedAccount.textContent = `${name} · ${isGuest ? '게스트 계정' : '구글 계정'}`;
+    savedAccount.textContent = isGuest ? '게스트 계정' : '구글 계정';
     guestOptions.hidden = !isGuest || !googleClientId;
     linkOptions.hidden = true;
     linkStart.hidden = false;
@@ -197,7 +200,7 @@ async function enter(replaceExisting = false): Promise<void> {
     let ticket: string;
 
     try {
-        ticket = await auth.ticket();
+        ticket = await auth.ticket(serviceName);
     } catch (error) {
         // 로그인 API 서버가 이 쿠키를 모름(로그아웃했거나 DB를 비움). 처음처럼 로그인하게 함
         if (error instanceof AuthError && error.code === 'NotLoggedIn') {

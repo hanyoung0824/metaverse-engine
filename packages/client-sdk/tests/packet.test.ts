@@ -132,7 +132,7 @@ describe('packet format', () => {
 
 describe('protocol version', () => {
     it('puts the engine version in the high byte', () => {
-        expect(makeProtocolVersion(1)).toBe(0x0601);
+        expect(makeProtocolVersion(1)).toBe(0x0701);
         expect(() => makeProtocolVersion(256)).toThrow(RangeError);
     });
 });

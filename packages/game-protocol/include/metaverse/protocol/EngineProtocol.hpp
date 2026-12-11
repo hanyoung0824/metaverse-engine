@@ -28,7 +28,7 @@ namespace metaverse
     constexpr std::uint16_t firstContentPacketId = 64;
 
     // 엔진 패킷 형식이나 의미를 바꾸면 올림
-    constexpr std::uint8_t engineProtocolVersion = 6;
+    constexpr std::uint8_t engineProtocolVersion = 7;
 
     // realtime-net에 넘기는 프로토콜 버전. 상위 바이트가 엔진, 하위 바이트가 콘텐츠
     // 둘 중 하나라도 서버와 클라이언트가 다르면 서버가 접속 직후 끊음
@@ -44,7 +44,7 @@ namespace metaverse
     // UTF-8 한 글자는 최대 4바이트. 이보다 길면 조작된 패킷으로 보고 연결을 끊음
     constexpr std::size_t maxNicknameBytes = maxNicknameLength * 4;
 
-    // 사용자를 가리키는 값. DB의 account_id
+    // 사용자를 가리키는 값. 공용 계정 DB의 account_id
     using UserId = std::uint64_t;
 
     // 로그인 방식. DB auth_providers 테이블의 번호와 같아야 함
@@ -60,17 +60,18 @@ namespace metaverse
         return provider == AuthProvider::Google;
     }
 
-    // 입장권: 로그인 API 서버(metaverse-engine/login-api)가 로그인한 사용자에게 주는 일회용 비밀 값(무작위 32바이트,
-    // base64url) 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함. 잠깐(기본 1분)만 쓸 수 있음
-    constexpr std::size_t maxTicketBytes = 64;
+    // 입장권: 로그인 API 서버(apps/login-api)가 로그인한 사용자에게 주는, 서비스 하나용 일회용 값(서명한 base64url,
+    // 서비스 이름이 길면 200자 안팎). 클라이언트가 게임 서버에 TicketLogin으로 보내면 그 계정으로 로그인함
+    // 잠깐(기본 1분)만 쓸 수 있음
+    constexpr std::size_t maxTicketBytes = 256;
 
     enum class LoginResult : std::uint16_t
     {
         Ok = 0,
-        InvalidTicket = 1,   // 모르는 입장권이거나 이미 썼거나 기한이 지남
+        InvalidTicket = 1,   // 서명이 틀렸거나, 다른 서비스용이거나, 이미 썼거나, 기한이 지남
         AlreadyLoggedIn = 2, // 이 연결은 이미 로그인함
         AccountInUse = 3,    // 같은 계정이 다른 연결로 접속해 있음
-        Unavailable = 4,     // DB가 없거나 잠시 쓸 수 없음
+        Unavailable = 4,     // 서비스 DB나 입장권 키가 없거나 잠시 쓸 수 없음
     };
 
     enum class SetNicknameResult : std::uint16_t

@@ -1,4 +1,4 @@
-// 로그인 API를 실제 계정 DB로 확인함. METAVERSE_TEST_DATABASE_URL이 없으면 건너뜀
+// 로그인 API를 실제 계정 DB(database/account.sql)로 확인함. METAVERSE_TEST_ACCOUNT_DATABASE_URL이 없으면 건너뜀
 // 구글 검증은 가짜로 바꿔 끼움: "google:<sub>"는 그 sub로 통과, 그 밖에는 틀린 토큰
 package api
 
@@ -14,22 +14,22 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/accounts"
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/google"
 	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/pgdb"
+	"github.com/hanyoung0824/metaverse-engine/apps/login-api/internal/ticket"
 )
 
 var suffix = fmt.Sprintf("%d-%d", time.Now().UnixMilli(), rand.IntN(1_000_000))
 
 func testPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("METAVERSE_TEST_DATABASE_URL")
+	url := os.Getenv("METAVERSE_TEST_ACCOUNT_DATABASE_URL")
 
 	if url == "" {
-		t.Skip("METAVERSE_TEST_DATABASE_URL not set")
+		t.Skip("METAVERSE_TEST_ACCOUNT_DATABASE_URL not set")
 	}
 
 	pool, err := pgdb.Connect(context.Background(), url, 4)
@@ -50,12 +50,28 @@ func fakeGoogle(_ context.Context, credential string) google.Result {
 	return google.Result{Status: google.Invalid, Reason: "test"}
 }
 
+// 입장권 서명 키. 테스트마다 새로 만듦
+var testSigningKey, testPublicKey = ticket.GenerateKey()
+
+const testService = "test-game"
+
+// /auth/ticket 본문
+var ticketBody = map[string]any{"service": testService}
+
 func makeApp(pool *pgxpool.Pool, allowGuests bool, limits accounts.TokenLimits) http.Handler {
+	signer, err := ticket.ParseSigningKey(testSigningKey)
+
+	if err != nil {
+		panic(err)
+	}
+
 	return New(Options{
 		Pool:                  pool,
 		Verifiers:             map[accounts.Provider]google.Verifier{accounts.Google: fakeGoogle},
 		SecureCookie:          false,
+		TicketSigner:          signer,
 		TicketLifetimeSeconds: 60,
+		Services:              []string{testService, "other-game"},
 		TokenLimits:           limits,
 		AllowGuests:           allowGuests,
 	})
@@ -141,23 +157,17 @@ func expectStatus(t *testing.T, r response, status int, code string) {
 	}
 }
 
-// 게임 서버가 하는 일(apps/game-server/src/Accounts.cpp의 redeemTicket)
-func redeem(t *testing.T, pool *pgxpool.Pool, ticket string) string {
+// 게임 서버가 하는 확인(apps/game-server/src/Ticket.cpp). 서명이 맞으면 입장권의 값
+func decodeTicket(t *testing.T, r response) ticket.Fields {
 	t.Helper()
-	var id int64
-	err := pool.QueryRow(context.Background(),
-		"DELETE FROM login_tickets WHERE ticket_hash = $1 AND expires_at > now() RETURNING account_id",
-		accounts.HashToken(ticket)).Scan(&id)
-
-	if err == pgx.ErrNoRows {
-		return ""
-	}
+	text, _ := r.body["ticket"].(string)
+	fields, err := ticket.Decode(testPublicKey, text)
 
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ticket %q: %v", text, err)
 	}
 
-	return fmt.Sprint(id)
+	return fields
 }
 
 func TestRefusesRequestsBeforeLoginAndBadRequests(t *testing.T) {
@@ -206,16 +216,36 @@ func TestGuestCookieAndOneTimeTickets(t *testing.T) {
 		t.Fatalf("me: %v", got)
 	}
 
-	ticketResponse := guest.post("/auth/ticket", nil)
-	ticket, _ := ticketResponse.body["ticket"].(string)
+	if _, ok := account(created)["nickname"]; ok {
+		t.Fatalf("account has a nickname: %v", created.body)
+	}
+
+	// 입장권: 서명이 맞고, 이 계정과 서비스, 1분 뒤 만료. 받을 때마다 다름(nonce)
+	ticketResponse := guest.post("/auth/ticket", ticketBody)
+	expectStatus(t, ticketResponse, 200, "")
 
 	if account(ticketResponse)["userId"] != userID {
 		t.Fatalf("ticket account: %v", ticketResponse.body)
 	}
 
-	if redeem(t, pool, ticket) != userID || redeem(t, pool, ticket) != "" {
-		t.Fatal("ticket is not one-time")
+	fields := decodeTicket(t, ticketResponse)
+	untilExpiry := time.Until(fields.ExpiresAt)
+
+	if fmt.Sprint(fields.AccountID) != userID || fields.Provider != int16(accounts.Guest) || fields.Service != testService ||
+		untilExpiry < 58*time.Second || untilExpiry > 61*time.Second {
+		t.Fatalf("ticket fields: %+v", fields)
 	}
+
+	another := decodeTicket(t, guest.post("/auth/ticket", map[string]any{"service": "other-game"}))
+
+	if another.Service != "other-game" || another.Nonce == fields.Nonce {
+		t.Fatalf("second ticket: %+v", another)
+	}
+
+	// 서비스는 이 서버가 아는 이름만
+	expectStatus(t, guest.post("/auth/ticket", map[string]any{"service": "unknown-game"}), 400, "UnknownService")
+	expectStatus(t, guest.post("/auth/ticket", nil), 400, "BadRequest")
+	expectStatus(t, guest.post("/auth/ticket", map[string]any{"service": 3}), 400, "BadRequest")
 }
 
 func TestGoogleLoginLinkAndLogout(t *testing.T) {
@@ -296,14 +326,14 @@ func TestRefusesGuestsWhenGuestLoginIsOff(t *testing.T) {
 	guest := &browser{t: t, app: app}
 	guest.post("/auth/guest", nil)
 	sameBrowser := &browser{t: t, app: noGuestApp, token: guest.token}
-	expectStatus(t, sameBrowser.post("/auth/ticket", nil), 403, "GuestLoginDisabled")
+	expectStatus(t, sameBrowser.post("/auth/ticket", ticketBody), 403, "GuestLoginDisabled")
 	expectStatus(t, sameBrowser.post("/auth/link", social("google:late-link")), 200, "")
-	expectStatus(t, sameBrowser.post("/auth/ticket", nil), 200, "")
+	expectStatus(t, sameBrowser.post("/auth/ticket", ticketBody), 200, "")
 
 	// 구글 로그인은 그대로 됨
 	googleUser := &browser{t: t, app: noGuestApp}
 	expectStatus(t, googleUser.post("/auth/social", social("google:no-guest")), 200, "")
-	expectStatus(t, googleUser.post("/auth/ticket", nil), 200, "")
+	expectStatus(t, googleUser.post("/auth/ticket", ticketBody), 200, "")
 }
 
 // 로그인 토큰의 시각을 과거로 옮김
@@ -345,7 +375,7 @@ func TestLoginTokenExpiry(t *testing.T) {
 	ageToken(t, pool, active.token, 360*day, 29*day)
 	expectStatus(t, active.get("/auth/me"), 200, "")
 	ageToken(t, pool, active.token, 364*day, 0)
-	expectStatus(t, active.post("/auth/ticket", nil), 200, "")
+	expectStatus(t, active.post("/auth/ticket", ticketBody), 200, "")
 
 	// 오래 쓰지 않음: 401이고 쿠키를 지움
 	idle := login()
@@ -360,7 +390,7 @@ func TestLoginTokenExpiry(t *testing.T) {
 	// 계속 썼어도 만든 지 오래됨
 	old := login()
 	ageToken(t, pool, old.token, 366*day, time.Hour)
-	expectStatus(t, old.post("/auth/ticket", nil), 401, "NotLoggedIn")
+	expectStatus(t, old.post("/auth/ticket", ticketBody), 401, "NotLoggedIn")
 	expectStatus(t, old.post("/auth/link", social("google:expired-link")), 401, "NotLoggedIn")
 
 	// 기간이 지난 토큰은 소셜 로그인으로 토큰을 줄 때, 게스트를 만들 때 DB에서 지움

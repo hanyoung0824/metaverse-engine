@@ -16,12 +16,20 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace metaverse
 {
-    // 엔진 서버. 로그인 API 서버(apps/login-api)가 준 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면
-    // User를 만들어 입장시킴 세션이 끝나면 User를 지움. 계정은 DB에 있으므로 로그인하려면 startAccountDatabase()가
-    // 필요함 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함 핸들러와 훅은 모두
+    namespace tickets
+    {
+        class Verifier;
+    }
+
+    // 엔진 서버. 로그인 API 서버(apps/login-api)가 서명한 입장권으로 로그인을 받아 세션을 시작하고, 닉네임이 정해지면
+    // User를 만들어 입장시킴. 세션이 끝나면 User를 지움
+    // 로그인하려면 run() 전에 setLogin()(서비스 이름, 입장권 공개 키)과 startDatabase()(서비스 DB)가 필요함
+    // 게임 서버는 공용 계정 DB에 닿지 않음. 닉네임 같은 서비스별 정보는 서비스 DB(database/service.sql)에 있음
+    // 게임 규칙은 끼운 Cartridge에 맡김. 콘텐츠는 이걸 상속하지 않고 Cartridge를 구현함. 핸들러와 훅은 모두
     // 네트워크 스레드에서 호출
     class EngineServer final : public realtimenet::Server
     {
@@ -42,10 +50,15 @@ namespace metaverse
 
         ~EngineServer() override;
 
-        // 계정 DB(모든 게임이 같이 씀, metaverse_account). 로그인하려면 run() 전에 호출
+        // 이 서버가 받는 입장권. service는 이 서비스의 이름(로그인 API 서버 설정의 services 중 하나),
+        // publicKeys는 로그인 API 서버 서명 키의 공개 키들(base64url). 키를 바꾸는 동안에는 새 키와 옛 키를 함께 넣음
+        // run() 전에 한 번 부름. 틀린 이름이나 키가 있으면 이유를 표준 오류로 출력하고 false
+        bool setLogin(std::string service, const std::vector<std::string> &publicKeys);
+
+        // 서비스 DB(이 서비스만 씀, database/service.sql). 로그인하려면 run() 전에 호출
         // 접속을 확인하고 DB 스레드를 시작함. 실패하면 이유를 표준 오류로 출력하고 false
-        // 접속 문자열 예: postgresql://user:pass@host:5432/metaverse_account
-        bool startAccountDatabase(std::string connectionString)
+        // 접속 문자열 예: postgresql://user:pass@host:5432/metaverse_service
+        bool startDatabase(std::string connectionString)
         {
             return m_database.start(std::move(connectionString));
         }
@@ -88,9 +101,9 @@ namespace metaverse
             return m_cartridgeConfig;
         }
 
-        // 계정 DB. 게임 데이터 테이블은 여기에 두지 않음(게임마다 따로 둘 DB를 쓸 것)
-        // startAccountDatabase()를 부르지 않았으면 execute()한 작업은 버려짐
-        Database &getAccountDatabase()
+        // 서비스 DB. 카트리지의 게임 데이터 테이블도 여기에 둠(엔진 테이블 players, used_tickets와 이름이 겹치지 않게)
+        // startDatabase()를 부르지 않았으면 execute()한 작업은 버려짐
+        Database &getDatabase()
         {
             return m_database;
         }
@@ -141,6 +154,10 @@ namespace metaverse
         void enter(const std::shared_ptr<realtimenet::Session> &session, UserId userId, std::string nickname);
 
     private:
+        std::string m_service;
+        // 입장권 공개 키. setLogin() 전에는 비어 있음
+        std::unique_ptr<tickets::Verifier> m_tickets;
+
         // 로그인한 세션 (입장 전 포함)
         struct Account
         {
