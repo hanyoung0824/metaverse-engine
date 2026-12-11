@@ -8,7 +8,7 @@
 //   client.world.sendMove(pose);                        // 내 자세
 //   const pose = client.world.samplePose(player);       // 매 프레임 그릴 자세
 
-import type { Connection } from './connection.js';
+import type { Connection } from '@realtime-net/client';
 import {
     Move,
     MoveRejected,

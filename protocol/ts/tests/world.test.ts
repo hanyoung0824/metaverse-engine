@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { maxPacketSize, PacketError, readBody, serialize, type PacketType } from '@realtime-net/packet';
+import { maxPacketSize, PacketError, readBody, serialize, type PacketType } from '@realtime-net/client';
 import {
     maxCoordinate,
     maxSnapshotEntries,

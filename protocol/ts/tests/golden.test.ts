@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { readBody, serialize, type PacketType } from '@realtime-net/packet';
+import { readBody, serialize, type PacketType } from '@realtime-net/client';
 import {
     engineProtocolVersion,
     LoginResultPacket,

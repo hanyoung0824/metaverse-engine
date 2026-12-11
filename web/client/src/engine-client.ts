@@ -7,7 +7,7 @@
 //   if (!login.nickname) await client.setNickname('봉봉곰');
 //   // onEntered가 불리면 콘텐츠 패킷을 보낼 수 있음
 
-import { Connection, type ConnectionOptions, type DisconnectInfo } from './connection.js';
+import { Connection, type ConnectionOptions, type DisconnectInfo } from '@realtime-net/client';
 import {
     AuthProvider,
     isValidNickname,
@@ -20,7 +20,7 @@ import {
     SetNicknameResultPacket,
     TicketLogin,
 } from '@metaverse/protocol';
-import type { PacketType } from '@realtime-net/packet';
+import type { PacketType } from '@realtime-net/client';
 import { WorldClient, type WorldClientOptions } from './world-client.js';
 
 export interface EngineClientOptions extends Omit<ConnectionOptions, 'protocolVersion'> {

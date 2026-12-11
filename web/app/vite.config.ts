@@ -18,7 +18,7 @@ const engineRoot = fileURLToPath(new URL('../..', import.meta.url));
 const engineClient = path.join(engineRoot, 'web/client');
 const engineWorld = path.join(engineRoot, 'web/world');
 const engineProtocol = path.join(engineRoot, 'protocol/ts');
-const realtimeNetPacket = path.join(engineRoot, 'external/realtime-net/ts');
+const realtimeNetClient = path.join(engineRoot, 'external/realtime-net/ts');
 const devConfig = path.join(engineRoot, 'deploy/dev');
 
 export default defineConfig(({ mode }) => {
@@ -47,7 +47,7 @@ export default defineConfig(({ mode }) => {
                 '@metaverse/world': path.join(engineWorld, 'src/index.ts'),
                 // 엔진 패킷 정의와 realtime-net 패킷 형식. @metaverse/client가 가져다 씀
                 '@metaverse/protocol': path.join(engineProtocol, 'src/index.ts'),
-                '@realtime-net/packet': path.join(realtimeNetPacket, 'src/packet.ts'),
+                '@realtime-net/client': path.join(realtimeNetClient, 'src/index.ts'),
             },
         },
         server: {
@@ -55,7 +55,7 @@ export default defineConfig(({ mode }) => {
             host: env.WEB_ADDRESS || '127.0.0.1',
             port: Number(env.WEB_PORT || 5173),
             strictPort: true,
-            fs: { allow: ['.', engineClient, engineWorld, engineProtocol, realtimeNetPacket, ...(cartridgeClient ? [cartridgeClient] : [])] },
+            fs: { allow: ['.', engineClient, engineWorld, engineProtocol, realtimeNetClient, ...(cartridgeClient ? [cartridgeClient] : [])] },
             // VS Code 터널(https://<id>-5173.<region>.devtunnels.ms)로 열 때
             allowedHosts: ['.devtunnels.ms'],
             // 게임 서버 WebSocket을 /ws로, 로그인 API 서버(login-api/) API를 /auth로 받아 넘김. 스테이징은 docker/Caddyfile이 같은 일을 함

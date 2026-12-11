@@ -15,7 +15,7 @@
         // 패킷 형식(realtime-net)과 엔진 패킷 정의(protocol/ts)는 소스를 직접 씀
         "paths": {
             "@metaverse/protocol": ["../../protocol/ts/src/index.ts"],
-            "@realtime-net/packet": ["../../external/realtime-net/ts/src/packet.ts"]
+            "@realtime-net/client": ["../../external/realtime-net/ts/src/index.ts"]
         }
     },
     "include": ["src", "tests", "vitest.config.ts"]

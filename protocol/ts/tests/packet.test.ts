@@ -1,7 +1,7 @@
 // 엔진 로그인 패킷과 값 규칙. 패킷 형식 자체의 테스트는 realtime-net(ts/tests/packet.test.ts)에 있음
 import { describe, expect, it } from 'vitest';
 
-import { PacketError, readBody, serialize, type PacketType } from '@realtime-net/packet';
+import { PacketError, readBody, serialize, type PacketType } from '@realtime-net/client';
 
 import {
     AuthProvider,

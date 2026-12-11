@@ -5,7 +5,7 @@
 | 위치 | 내용 |
 |---|---|
 | `include/metaverse/protocol/` | C++ 정의. CMake 타깃 `metaverse::protocol` (헤더만). `PacketIds.hpp`(패킷 번호, 버전), `LoginPackets.hpp`(로그인, 닉네임), `WorldPackets.hpp`(위치 동기화) |
-| `ts/src/` | TS 정의 (`@metaverse/protocol`). `packet-ids.ts`, `login-protocol.ts`, `world-protocol.ts`. 패킷 형식(크기, id, little-endian)은 realtime-net의 `ts/src/packet.ts` (`@realtime-net/packet`) |
+| `ts/src/` | TS 정의 (`@metaverse/protocol`). `packet-ids.ts`, `login-protocol.ts`, `world-protocol.ts`. 패킷 형식(크기, id, little-endian)은 realtime-net의 `ts/src/packet.ts` (`@realtime-net/client`) |
 | `ts/tests/` | TS 테스트. `golden.test.ts`가 골든 바이트를 확인 |
 | `vectors/engine-packets.json` | 골든 바이트. 패킷마다 값(`fields`)과 그 값을 쓴 바이트(`bytes`) |
 | `tests/` | C++ 테스트. `GoldenTests.cpp`가 골든 바이트를 확인 |

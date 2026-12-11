@@ -16,7 +16,7 @@
             "@metaverse/client": ["../client/src/index.ts"],
             "@metaverse/world": ["../world/src/index.ts"],
             "@metaverse/protocol": ["../../protocol/ts/src/index.ts"],
-            "@realtime-net/packet": ["../../external/realtime-net/ts/src/packet.ts"]
+            "@realtime-net/client": ["../../external/realtime-net/ts/src/index.ts"]
         }
     },
     "include": ["src", "vite.config.ts", "cartridge-assets.ts"]

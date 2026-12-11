@@ -6,8 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
     resolve: {
         alias: {
-            '@realtime-net/packet': fileURLToPath(
-                new URL('../../external/realtime-net/ts/src/packet.ts', import.meta.url),
+            '@realtime-net/client': fileURLToPath(
+                new URL('../../external/realtime-net/ts/src/index.ts', import.meta.url),
             ),
             '@metaverse/protocol': fileURLToPath(new URL('../../protocol/ts/src/index.ts', import.meta.url)),
         },
