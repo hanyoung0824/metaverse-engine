@@ -1,4 +1,4 @@
-module github.com/hanyoung0824/metaverse-engine/login
+module github.com/hanyoung0824/metaverse-engine/login-api
 
 go 1.27
 

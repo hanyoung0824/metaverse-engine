@@ -20,7 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/hanyoung0824/metaverse-engine/login/internal/pgdb"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/pgdb"
 )
 
 // Provider는 DB auth_providers 번호. 엔진 프로토콜의 AuthProvider와 같아야 함

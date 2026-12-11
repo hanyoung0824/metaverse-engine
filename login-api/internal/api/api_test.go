@@ -16,10 +16,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/hanyoung0824/metaverse-engine/login/internal/accounts"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/google"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/pgdb"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/ticket"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/accounts"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/google"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/pgdb"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/ticket"
 )
 
 var suffix = fmt.Sprintf("%d-%d", time.Now().UnixMilli(), rand.IntN(1_000_000))

@@ -40,10 +40,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/hanyoung0824/metaverse-engine/login/internal/accounts"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/google"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/pgdb"
-	"github.com/hanyoung0824/metaverse-engine/login/internal/ticket"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/accounts"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/google"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/pgdb"
+	"github.com/hanyoung0824/metaverse-engine/login-api/internal/ticket"
 )
 
 // CookieName은 로그인 토큰을 담는 쿠키

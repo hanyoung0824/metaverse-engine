@@ -1,5 +1,5 @@
 // 입장권 확인(src/Ticket.cpp). DB가 필요 없음
-// 골든 값은 로그인 API 서버 테스트(login/internal/ticket/ticket_test.go)와 같음. Go가 서명한 입장권을 여기서 확인하고,
+// 골든 값은 로그인 API 서버 테스트(login-api/internal/ticket/ticket_test.go)와 같음. Go가 서명한 입장권을 여기서 확인하고,
 // 같은 값을 여기서 서명하면 Go와 똑같은 입장권이 나와야 함(Ed25519 서명은 늘 같음)
 
 #include "Ticket.hpp"

@@ -1,5 +1,5 @@
-# 로그인 API 서버 이미지 (Go). 빌드 컨텍스트는 login/ 폴더 (빌드에서 뺄 것은 옆의 login-api.Dockerfile.dockerignore)
-#   docker build -f docker/login-api.Dockerfile -t metaverse-login-api login
+# 로그인 API 서버 이미지 (Go). 빌드 컨텍스트는 login-api/ 폴더 (빌드에서 뺄 것은 옆의 login-api.Dockerfile.dockerignore)
+#   docker build -f docker/login-api.Dockerfile -t metaverse-login-api login-api
 # 실행: 설정 파일을 /app/config/login-api-config.jsonc에 넣고, 계정 DB는 환경 변수 ACCOUNT_DATABASE_URL,
 #   입장권 서명 키는 TICKET_SIGNING_KEY로 넘김
 # 입장권 키 만들기: docker run --rm metaverse-login-api keygen

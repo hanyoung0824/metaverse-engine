@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-// 입장권. 로그인 API 서버(login/internal/ticket)가 Ed25519로 서명하고, 게임 서버는 공개 키로 확인만 함
+// 입장권. 로그인 API 서버(login-api/internal/ticket)가 Ed25519로 서명하고, 게임 서버는 공개 키로 확인만 함
 // 형식은 그쪽 파일 맨 위에 있음. 두 쪽 테스트가 같은 골든 입장권을 확인함(tests/TicketTests.cpp)
 // 한 번만 쓰게 하는 것은 서비스 DB의 used_tickets가 맡음(Players.hpp의 redeemTicket)
 namespace metaverse::tickets
