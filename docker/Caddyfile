@@ -27,9 +27,12 @@
 		reverse_proxy login-api:8080
 	}
 
-	# 게임 서버 WebSocket
+	# 게임 서버 WebSocket. 접속자 IP를 X-Real-IP로 덮어써 넘김(게임 서버 설정 realIpHeader)
+	# {client_ip}는 위 trusted_proxies를 반영해 앞단 프록시(NAS 등)를 건너뛴 접속자 IP
 	handle /ws {
-		reverse_proxy server:12345
+		reverse_proxy server:12345 {
+			header_up X-Real-IP {client_ip}
+		}
 	}
 
 	handle {
