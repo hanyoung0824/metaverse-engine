@@ -7,7 +7,7 @@ export default defineConfig({
     resolve: {
         alias: {
             '@realtime-net/client': fileURLToPath(
-                new URL('../../external/realtime-net/ts/src/index.ts', import.meta.url),
+                new URL('../../external/realtime-net/client/ts/src/index.ts', import.meta.url),
             ),
             '@metaverse/protocol': fileURLToPath(new URL('../../protocol/ts/src/index.ts', import.meta.url)),
         },

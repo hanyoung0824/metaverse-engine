@@ -10,7 +10,7 @@
 FROM node:26.14.0-slim AS build
 
 WORKDIR /src/engine
-COPY external/realtime-net/ts/src external/realtime-net/ts/src
+COPY external/realtime-net/client/ts/src external/realtime-net/client/ts/src
 COPY protocol/ts/src protocol/ts/src
 COPY web/client/package.json web/client/tsconfig.json web/client/
 COPY web/client/src web/client/src

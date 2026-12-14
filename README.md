@@ -102,11 +102,11 @@ deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실
 
 `web/client/`는 웹 클라이언트(`web/app/`)와 클라이언트 카트리지가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없습니다.
 npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌드할 때 이 소스를 직접 가리키고, 카트리지는 타입 확인용으로 `"@metaverse/client": "file:../external/metaverse/web/client"`를 둡니다.
-엔진 패킷 정의(`protocol/ts`, `@metaverse/protocol`)와 realtime-net 브라우저 클라이언트(`external/realtime-net/ts`, `@realtime-net/client`: 패킷 형식, 접속, 하트비트, 재접속)를 가져다 쓰고 함께 다시 내보내므로, 쓰는 쪽은 `@metaverse/client` 하나만 가져옵니다. 두 패키지는 경로 별칭으로 찾으므로, `@metaverse/client`를 타입 확인하는 tsconfig와 빌드하는 vite 설정에 같은 별칭이 있어야 합니다(`web/app/tsconfig.json`, `web/app/vite.config.ts` 참고).
+엔진 패킷 정의(`protocol/ts`, `@metaverse/protocol`)와 realtime-net 브라우저 클라이언트(`external/realtime-net/client/ts`, `@realtime-net/client`: 패킷 형식, 접속, 하트비트, 재접속)를 가져다 쓰고 함께 다시 내보내므로, 쓰는 쪽은 `@metaverse/client` 하나만 가져옵니다. 두 패키지는 경로 별칭으로 찾으므로, `@metaverse/client`를 타입 확인하는 tsconfig와 빌드하는 vite 설정에 같은 별칭이 있어야 합니다(`web/app/tsconfig.json`, `web/app/vite.config.ts` 참고).
 
 - `AuthClient`: 로그인 API. 게스트, 구글 로그인, 계정 연동, 로그아웃, 입장권. 쿠키는 브라우저가 들고 다님
 - `EngineClient`: 게임 서버 접속, 입장권 로그인, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
-- `Connection` (realtime-net에서 다시 내보냄): ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
+- `Client` (realtime-net에서 다시 내보냄, `EngineClient.connection`): ClientHello, 하트비트, 끊기면 다시 접속하고 세션을 이어 감
 - `definePacket()`: 콘텐츠 패킷 형식 정의. 서버 C++ 패킷과 같은 순서로 읽고 씀 (uint16, int32, float32, uint64는 bigint, 문자열은 UTF-8)
 - `renderGoogleButton()`: 구글 로그인 버튼을 그리고 ID 토큰을 넘김
 - `ClientCartridge`: 클라이언트 카트리지가 내보내는 모양 (제목, 콘텐츠 프로토콜 버전, 입장 뒤 게임 화면을 그리는 `enter()`)

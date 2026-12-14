@@ -18,7 +18,7 @@ const engineRoot = fileURLToPath(new URL('../..', import.meta.url));
 const engineClient = path.join(engineRoot, 'web/client');
 const engineWorld = path.join(engineRoot, 'web/world');
 const engineProtocol = path.join(engineRoot, 'protocol/ts');
-const realtimeNetClient = path.join(engineRoot, 'external/realtime-net/ts');
+const realtimeNetClient = path.join(engineRoot, 'external/realtime-net/client/ts');
 const devConfig = path.join(engineRoot, 'deploy/dev');
 
 export default defineConfig(({ mode }) => {

@@ -14,12 +14,12 @@ import {
 } from '../src/index.js';
 
 // 받은 패킷을 직접 넣는 연결
-class FakeConnection {
+class FakeClient {
     isConnected = true;
     readonly sent: unknown[] = [];
     private readonly handlers = new Map<number, (packet: unknown) => void>();
 
-    on<T>(type: PacketType<T>, handler: (packet: T) => void): void {
+    registerHandler<T>(type: PacketType<T>, handler: (packet: T) => void): void {
         this.handlers.set(type.id, handler as (packet: unknown) => void);
     }
 
@@ -37,7 +37,7 @@ function pose(x: number, yaw = 0, motion = Motion.Walk): Pose {
 }
 
 function setUp() {
-    const connection = new FakeConnection();
+    const connection = new FakeClient();
     let now = 0;
     const world = new WorldClient(connection, { interpolationDelayMs: 100, snapshotIntervalMs: 100, now: () => now });
     return { connection, world, setNow: (value: number) => (now = value) };

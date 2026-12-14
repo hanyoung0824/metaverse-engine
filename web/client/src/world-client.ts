@@ -8,7 +8,7 @@
 //   client.world.sendMove(pose);                        // 내 자세
 //   const pose = client.world.samplePose(player);       // 매 프레임 그릴 자세
 
-import type { Connection } from '@realtime-net/client';
+import type { Client } from '@realtime-net/client';
 import {
     Move,
     MoveRejected,
@@ -78,18 +78,18 @@ export class WorldClient {
     private readonly now: () => number;
 
     constructor(
-        private readonly connection: Pick<Connection, 'on' | 'send' | 'isConnected'>,
+        private readonly connection: Pick<Client, 'registerHandler' | 'send' | 'isConnected'>,
         options: WorldClientOptions = {},
     ) {
         this.interpolationDelay = options.interpolationDelayMs ?? 100;
         this.snapshotInterval = options.snapshotIntervalMs ?? 50;
         this.now = options.now ?? (() => performance.now());
 
-        connection.on(WorldEntered, (packet) => this.handleEntered(packet));
-        connection.on(PlayerJoined, (packet) => this.handleJoined(packet));
-        connection.on(PlayerLeft, (packet) => this.handleLeft(packet.entityId));
-        connection.on(WorldSnapshot, (packet) => this.handleSnapshot(packet));
-        connection.on(MoveRejected, (packet) => this.onMoveRejected?.(packet.pose));
+        connection.registerHandler(WorldEntered, (packet) => this.handleEntered(packet));
+        connection.registerHandler(PlayerJoined, (packet) => this.handleJoined(packet));
+        connection.registerHandler(PlayerLeft, (packet) => this.handleLeft(packet.entityId));
+        connection.registerHandler(WorldSnapshot, (packet) => this.handleSnapshot(packet));
+        connection.registerHandler(MoveRejected, (packet) => this.onMoveRejected?.(packet.pose));
     }
 
     // 월드에 들어가 있으면 내 엔티티. 서버가 월드를 켜지 않았거나 입장 전이면 null

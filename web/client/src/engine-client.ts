@@ -7,7 +7,7 @@
 //   if (!login.nickname) await client.setNickname('봉봉곰');
 //   // onEntered가 불리면 콘텐츠 패킷을 보낼 수 있음
 
-import { Connection, type ConnectionOptions, type DisconnectInfo } from '@realtime-net/client';
+import { Client, type ClientSettings, type DisconnectInfo } from '@realtime-net/client';
 import {
     AuthProvider,
     isValidNickname,
@@ -23,7 +23,7 @@ import {
 import type { PacketType } from '@realtime-net/client';
 import { WorldClient, type WorldClientOptions } from './world-client.js';
 
-export interface EngineClientOptions extends Omit<ConnectionOptions, 'protocolVersion'> {
+export interface EngineClientOptions extends Omit<ClientSettings, 'protocolVersion'> {
     // 카트리지의 프로토콜 버전(0~255). 서버 카트리지의 getProtocolVersion()과 같아야 접속됨
     contentProtocolVersion: number;
     // 월드(위치 동기화) 보간 설정
@@ -68,7 +68,7 @@ export class EngineClient {
     // 세션이 끝나 로그인 상태가 풀림(재접속했지만 세션이 없거나, 다시 접속하지 않는 끊김)
     onLoggedOut?: () => void;
 
-    readonly connection: Connection;
+    readonly connection: Client;
     // 서버 카트리지가 월드를 켰을 때 쓰는 위치 동기화 상태. 켜지 않았으면 self가 계속 null
     readonly world: WorldClient;
 
@@ -80,13 +80,13 @@ export class EngineClient {
     private readonly nicknames = new PendingQueue<SetNicknameResultPacket>();
 
     constructor(options: EngineClientOptions) {
-        this.connection = new Connection({
+        this.connection = new Client({
             ...options,
             protocolVersion: makeProtocolVersion(options.contentProtocolVersion),
         });
 
-        this.connection.on(LoginResultPacket, (packet) => this.handleLoginResult(packet));
-        this.connection.on(SetNicknameResultPacket, (packet) => this.handleSetNicknameResult(packet));
+        this.connection.registerHandler(LoginResultPacket, (packet) => this.handleLoginResult(packet));
+        this.connection.registerHandler(SetNicknameResultPacket, (packet) => this.handleSetNicknameResult(packet));
         this.world = new WorldClient(this.connection, options.world);
 
         this.connection.onConnected = () => this.onConnected?.();
@@ -123,7 +123,7 @@ export class EngineClient {
 
     // 콘텐츠 패킷 핸들러. connect() 전에 등록
     on<T>(type: PacketType<T>, handler: (packet: T) => void): void {
-        this.connection.on(type, handler);
+        this.connection.registerHandler(type, handler);
     }
 
     send<T>(type: PacketType<T>, value: T): void {
@@ -135,7 +135,7 @@ export class EngineClient {
     }
 
     close(): void {
-        this.connection.close();
+        this.connection.quit();
     }
 
     // 로그인 API 서버(AuthClient.ticket())에서 받은 입장권으로 로그인. 입장권은 한 번만 쓸 수 있음
