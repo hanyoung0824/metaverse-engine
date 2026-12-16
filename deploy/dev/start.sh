@@ -66,7 +66,7 @@ fi
 
 export TICKET_SIGNING_KEY TICKET_PUBLIC_KEYS=${TICKET_PUBLIC_KEY:?.env에 TICKET_SIGNING_KEY와 TICKET_PUBLIC_KEY를 함께 적어야 함}
 
-for package in web/app web/world; do
+for package in web/page web/world; do
     if [[ ! -d "$engine/$package/node_modules" ]]; then
         (cd "$engine/$package" && npm install)
     fi
@@ -87,7 +87,7 @@ run() {
 
 run server "$engine/build/linux-debug/metaverse_server" "$here/server-config.jsonc"
 run login-api "$engine/build/login-api/login-api" "$here/login-api-config.jsonc"
-run web bash -c "cd '$engine/web/app' && exec npx vite"
+run web bash -c "cd '$engine/web/page' && exec npx vite"
 
 echo "웹 페이지: http://${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-5173}  (Ctrl+C로 멈춤)"
 wait

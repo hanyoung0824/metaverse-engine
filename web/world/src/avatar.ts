@@ -8,7 +8,7 @@ import {
     type AssetContainer,
     type Scene,
 } from '@babylonjs/core';
-import { Motion, type Pose } from '@metaverse/client';
+import { Motion, type Pose } from '@metaverse/core';
 
 import type { AvatarModel } from './options.js';
 

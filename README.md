@@ -17,8 +17,8 @@ server/                 게임 서버 (C++, 공유 라이브러리 metaverse::se
 └── tests/
 login-api/              로그인 API 서버 (Go, 모듈 하나). 게스트, 구글 로그인, 계정 연동, 입장권, 로그인 토큰 기한
 web/                    브라우저 쪽 (TypeScript)
-├── app/                웹 페이지 (Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
-├── client/             클라이언트 부품 (@metaverse/client). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태. 엔진 패킷과 패킷 형식도 다시 내보냄. 화면 없음
+├── page/               웹 페이지 (Vite). 접속, 로그인, 닉네임, 환영 인사. 게임 화면은 클라이언트 카트리지
+├── core/               엔진 기능 (@metaverse/core). 게임 서버 접속, 로그인 API 호출, 위치 동기화 상태. 엔진 패킷과 패킷 형식도 다시 내보냄. 화면 없음
 └── world/              3D 월드 (Babylon.js, @metaverse/world). 맵, 아바타, 애니메이션, 이동, 카메라, 소리
 protocol/               엔진 패킷 (protocol/README.md)
 ├── include/            C++ 정의 (헤더만, 타깃 metaverse::protocol)
@@ -30,7 +30,7 @@ cmake/                  metaverse_add_cartridge()
 database/account.sql    공용 계정 DB 스키마 (계정, 로그인 방식, 로그인 토큰). 로그인 API 서버만 씀
 database/service.sql    서비스 DB 스키마 (플레이어 닉네임과 옵션, 쓴 입장권). 서비스마다 하나, 게임 서버만 씀
 database/docker/        도커 postgres가 처음 뜰 때 서비스 DB와 그 사용자를 만드는 스크립트
-docker/                 이미지 만드는 법: 게임 서버, 로그인 API 서버, 웹 클라이언트 (Dockerfile, Caddyfile). 서비스 저장소의 배포가 씀
+docker/                 이미지 만드는 법: 게임 서버, 로그인 API 서버, 웹 페이지 (Dockerfile, Caddyfile). 서비스 저장소의 배포가 씀
 deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실제 값은 .env
 ```
 
@@ -94,15 +94,15 @@ deploy/dev/             개발 환경 (DB compose, 서버 설정, start.sh). 실
 - 구글: 클라이언트가 구글 로그인으로 받은 ID 토큰을 보내면, 로그인 API 서버가 구글 공개 키로 서명, 발급자, 대상(client ID), 만료를 확인합니다. 처음 보는 구글 계정이면 구글 계정 id(`sub`)로 새 계정을 만듭니다. ID 토큰 자체는 저장하지 않습니다
 - 연동: 계정 하나에 로그인 수단은 하나입니다. 게스트 계정을 연동하면 소셜 계정으로 바뀌고, 그 뒤로는 그 소셜 로그인으로도 같은 계정에 들어옵니다. 쿠키는 그대로 씁니다
 - CSRF: 쿠키가 `SameSite=Strict`이고 POST는 JSON만 받으므로 다른 사이트에서 요청을 보낼 수 없습니다
-- 같은 계정은 한 번에 한 연결만 (`AccountInUse`). `TicketLogin`의 `replaceExisting`을 켜고 새 입장권으로 다시 보내면 기존 세션을 끝내고(그쪽은 `Kicked`) 들어갑니다. 웹 클라이언트는 예/아니오로 먼저 묻습니다. 닉네임은 한 번 정하면 바꾸지 않고, 그 서비스 안에서 유일합니다
+- 같은 계정은 한 번에 한 연결만 (`AccountInUse`). `TicketLogin`의 `replaceExisting`을 켜고 새 입장권으로 다시 보내면 기존 세션을 끝내고(그쪽은 `Kicked`) 들어갑니다. 웹 페이지는 예/아니오로 먼저 묻습니다. 닉네임은 한 번 정하면 바꾸지 않고, 그 서비스 안에서 유일합니다
 - 닉네임을 정하기 전에는 입장하지 않으므로 카트리지 패킷과 훅이 오지 않습니다
 - 페이지와 로그인 API 서버는 같은 출처여야 쿠키가 따라갑니다. 개발 중에는 Vite가 `/auth`를 로그인 API 서버로, `/ws`를 게임 서버로 넘기고, 스테이징에서는 웹 이미지의 Caddy가 같은 일을 합니다
 
 ## 클라이언트 라이브러리
 
-`web/client/`는 웹 클라이언트(`web/app/`)와 클라이언트 카트리지가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없습니다.
-npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌드할 때 이 소스를 직접 가리키고, 카트리지는 타입 확인용으로 `"@metaverse/client": "file:../external/metaverse/web/client"`를 둡니다.
-엔진 패킷 정의(`protocol/ts`, `@metaverse/protocol`)와 realtime-net 브라우저 클라이언트(`external/realtime-net/client/ts`, `@realtime-net/client`: 패킷 형식, 접속, 하트비트, 재접속)를 가져다 쓰고 함께 다시 내보내므로, 쓰는 쪽은 `@metaverse/client` 하나만 가져옵니다. 두 패키지는 경로 별칭으로 찾으므로, `@metaverse/client`를 타입 확인하는 tsconfig와 빌드하는 vite 설정에 같은 별칭이 있어야 합니다(`web/app/tsconfig.json`, `web/app/vite.config.ts` 참고).
+`web/core/`는 웹 페이지(`web/page/`)와 클라이언트 카트리지가 가져다 쓰는 TypeScript 라이브러리입니다. 화면은 없습니다.
+npm에 올리지 않고 TS 소스를 그대로 씁니다. 웹 페이지는 빌드할 때 이 소스를 직접 가리키고, 카트리지는 타입 확인용으로 `"@metaverse/core": "file:../external/metaverse/web/core"`를 둡니다.
+엔진 패킷 정의(`protocol/ts`, `@metaverse/protocol`)와 realtime-net 브라우저 클라이언트(`external/realtime-net/client/ts`, `@realtime-net/client`: 패킷 형식, 접속, 하트비트, 재접속)를 가져다 쓰고 함께 다시 내보내므로, 쓰는 쪽은 `@metaverse/core` 하나만 가져옵니다. 두 패키지는 경로 별칭으로 찾으므로, `@metaverse/core`를 타입 확인하는 tsconfig와 빌드하는 vite 설정에 같은 별칭이 있어야 합니다(`web/page/tsconfig.json`, `web/page/vite.config.ts` 참고).
 
 - `AuthClient`: 로그인 API. 게스트, 구글 로그인, 계정 연동, 로그아웃, 입장권. 쿠키는 브라우저가 들고 다님
 - `EngineClient`: 게임 서버 접속, 입장권 로그인, 닉네임. 콘텐츠 패킷은 `on()`과 `send()`로 주고받음
@@ -124,7 +124,7 @@ if (!login.nickname) await client.setNickname('셜록');
 엔진 패킷을 바꾸면 `protocol/`(C++과 TS)을, 패킷 형식을 바꾸면 realtime-net(`packet/`과 `ts/`)을, 접속 인사, 하트비트, 재접속 규칙을 바꾸면 realtime-net(C++ `network/`, `server/`, `client/`와 TS `ts/`)을 같이 바꿉니다. 테스트는 Node 22 이상에서 돌립니다.
 
 ```
-cd web/client
+cd web/core
 npm install
 npm run check
 npm test
@@ -172,13 +172,13 @@ async enter({ client, user, root }) {
 
 ## 웹 페이지
 
-`web/app/`는 브라우저로 여는 게임 페이지입니다. 접속, 로그인(게스트, 구글, 저장된 로그인, 계정 연동), 닉네임, "~님 환영합니다"까지 엔진이 맡고,
+`web/page/`는 브라우저로 여는 게임 페이지입니다. 접속, 로그인(게스트, 구글, 저장된 로그인, 계정 연동), 닉네임, "~님 환영합니다"까지 엔진이 맡고,
 입장한 뒤의 게임 화면은 클라이언트 카트리지가 `#game` 자리에 그립니다. 어떤 카트리지를 붙일지는 `.env`의 `CARTRIDGE_CLIENT_SOURCE_DIR`가 정합니다.
-없으면 빈 카트리지(`web/app/src/default-cartridge.ts`)로 접속과 로그인만 확인할 수 있습니다.
+없으면 빈 카트리지(`web/page/src/default-cartridge.ts`)로 접속과 로그인만 확인할 수 있습니다.
 
 ```ts
 // <카트리지>/client/src/index.ts
-import type { ClientCartridge } from '@metaverse/client';
+import type { ClientCartridge } from '@metaverse/core';
 
 const cartridge: ClientCartridge = {
     title: 'My Game',
@@ -421,7 +421,7 @@ git clone --recursive https://github.com/hanyoung0824/metaverse-engine.git
 
 ## 빌드와 테스트
 
-CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상(웹 클라이언트), Go 1.27 이상(로그인 API 서버)을 씁니다. `start.sh`는 `go`가 PATH에 없으면 `~/.local/go/bin`, `/usr/local/go/bin`에서 찾습니다. `start.sh`가 빌드까지 하지만, 따로 할 때는 이렇게 합니다.
+CMake(3.27 이상), C++20 컴파일러, vcpkg, Node 22.18 이상(웹 페이지), Go 1.27 이상(로그인 API 서버)을 씁니다. `start.sh`는 `go`가 PATH에 없으면 `~/.local/go/bin`, `/usr/local/go/bin`에서 찾습니다. `start.sh`가 빌드까지 하지만, 따로 할 때는 이렇게 합니다.
 
 ```
 export VCPKG_ROOT=<vcpkg 설치 경로>

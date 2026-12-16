@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# 웹 이미지: 엔진 웹 페이지(web/app)에 클라이언트 카트리지를 붙여 빌드하고 Caddy로 내보냄
+# 웹 이미지: 엔진 웹 페이지(web/page)에 클라이언트 카트리지를 붙여 빌드하고 Caddy로 내보냄
 # /auth는 로그인 API 서버(login-api:8080), /ws는 게임 서버(server:12345)로 넘김(docker/Caddyfile)
 # 빌드 컨텍스트는 이 저장소, 클라이언트 카트리지 폴더(src/index.ts가 있는 곳)는 이름 붙은 컨텍스트 "cartridge-client"로,
 # 카트리지 리소스 폴더(맵, 캐릭터, 소리)는 "cartridge-assets"로 넘김. 리소스가 없는 카트리지는 docker/no-cartridge-assets를 넘김
@@ -12,15 +12,15 @@ FROM node:26.14.0-slim AS build
 WORKDIR /src/engine
 COPY external/realtime-net/client/ts/src external/realtime-net/client/ts/src
 COPY protocol/ts/src protocol/ts/src
-COPY web/client/package.json web/client/tsconfig.json web/client/
-COPY web/client/src web/client/src
+COPY web/core/package.json web/core/tsconfig.json web/core/
+COPY web/core/src web/core/src
 COPY web/world/package.json web/world/package-lock.json web/world/
 RUN cd web/world && npm ci
 COPY web/world/tsconfig.json web/world/
 COPY web/world/src web/world/src
-COPY web/app/package.json web/app/package-lock.json web/app/
-RUN cd web/app && npm ci
-COPY web/app web/app
+COPY web/page/package.json web/page/package-lock.json web/page/
+RUN cd web/page && npm ci
+COPY web/page web/page
 COPY --from=cartridge-client src /src/cartridge-client/src
 COPY --from=cartridge-assets . /src/cartridge-assets
 
@@ -28,8 +28,8 @@ ARG GOOGLE_LOGIN_CLIENT_ID=
 ARG SERVICE_NAME=
 ENV CARTRIDGE_CLIENT_SOURCE_DIR=/src/cartridge-client CARTRIDGE_ASSETS_DIR=/src/cartridge-assets \
     GOOGLE_LOGIN_CLIENT_ID=$GOOGLE_LOGIN_CLIENT_ID SERVICE_NAME=$SERVICE_NAME
-RUN cd web/app && npm run build
+RUN cd web/page && npm run build
 
 FROM caddy:2.10.2-alpine
 COPY docker/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /src/engine/web/app/dist /srv
+COPY --from=build /src/engine/web/page/dist /srv

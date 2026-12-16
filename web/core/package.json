@@ -1,5 +1,5 @@
 {
-    "name": "@metaverse/client",
+    "name": "@metaverse/core",
     "version": "0.1.0",
     "private": true,
     "description": "TypeScript client for metaverse-engine: connection, engine packets, guest and Google login, nickname",

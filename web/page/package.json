@@ -1,5 +1,5 @@
 {
-    "name": "@metaverse/web",
+    "name": "@metaverse/page",
     "version": "0.1.0",
     "private": true,
     "description": "Web page for metaverse-engine: connection, login, nickname and welcome; the game screen comes from a client cartridge",

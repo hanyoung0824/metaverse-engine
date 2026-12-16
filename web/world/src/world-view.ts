@@ -13,7 +13,7 @@ import {
     type AssetContainer,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/client';
+import type { Pose, RemotePlayer, WorldSelf } from '@metaverse/core';
 
 import { Avatar } from './avatar.js';
 import { CameraRig } from './controls/camera-rig.js';

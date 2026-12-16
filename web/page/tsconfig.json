@@ -13,7 +13,7 @@
         "allowImportingTsExtensions": true,
         "types": ["vite/client", "node"],
         "paths": {
-            "@metaverse/client": ["../client/src/index.ts"],
+            "@metaverse/core": ["../core/src/index.ts"],
             "@metaverse/world": ["../world/src/index.ts"],
             "@metaverse/protocol": ["../../protocol/ts/src/index.ts"],
             "@realtime-net/client": ["../../external/realtime-net/client/ts/src/index.ts"]

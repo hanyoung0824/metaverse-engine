@@ -36,7 +36,7 @@ func IsSocial(provider Provider) bool {
 	return provider == Google
 }
 
-// Account는 API가 돌려주는 계정. JSON 모양은 클라이언트(web/client/src/auth.ts)와 맞춤
+// Account는 API가 돌려주는 계정. JSON 모양은 클라이언트(web/core/src/auth.ts)와 맞춤
 // 닉네임은 서비스마다 달라서 여기 없음. 게임 서버가 로그인할 때 알려 줌
 type Account struct {
 	UserID   int64    `json:"userId,string"` // JSON에서는 문자열(bigint가 JS number를 넘을 수 있음)

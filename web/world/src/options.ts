@@ -1,4 +1,4 @@
-import type { EngineClient, EnteredUser } from '@metaverse/client';
+import type { EngineClient, EnteredUser } from '@metaverse/core';
 
 // 아바타 모델. glTF 2.0 바이너리(.glb), Y-up, 1단위 = 1m, 원점은 두 발 사이 바닥, 앞쪽 +Z, 뼈대 하나
 export interface AvatarModel {

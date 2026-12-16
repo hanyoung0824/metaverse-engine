@@ -1,5 +1,5 @@
 import { Color3, MeshBuilder, Ray, StandardMaterial, Vector3, type AbstractMesh, type ArcRotateCamera, type Mesh, type Scene } from '@babylonjs/core';
-import { Motion, type Pose, type WorldClient } from '@metaverse/client';
+import { Motion, type Pose, type WorldClient } from '@metaverse/core';
 
 import type { Avatar } from './avatar.js';
 

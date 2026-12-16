@@ -25,7 +25,7 @@ RUN git clone https://github.com/microsoft/vcpkg.git $VCPKG_ROOT \
     && $VCPKG_ROOT/bootstrap-vcpkg.sh -disableMetrics
 
 WORKDIR /src/engine
-# 엔진 빌드에 필요한 것만 복사. web/app, login, deploy/ 같은 다른 폴더가 바뀌어도 엔진을 다시 빌드하지 않게 함
+# 엔진 빌드에 필요한 것만 복사. web/page, login, deploy/ 같은 다른 폴더가 바뀌어도 엔진을 다시 빌드하지 않게 함
 COPY CMakeLists.txt CMakePresets.json vcpkg.json ./
 COPY cmake cmake
 COPY external external

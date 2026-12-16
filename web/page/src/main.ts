@@ -9,7 +9,7 @@ import {
     SetNicknameResult,
     type AuthAccount,
     type AuthErrorCode,
-} from '@metaverse/client';
+} from '@metaverse/core';
 
 import cartridge from '@cartridge';
 
